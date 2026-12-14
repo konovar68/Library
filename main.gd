@@ -5,6 +5,10 @@ const WEEK = preload("res://assets/week.png")
 const SHIFT = preload("res://assets/shift.png")
 const Story = preload("res://story.gd")
 const Stage = Story.Stage
+const Night = Story.Night
+const VIOLET := Color("#48396a")
+const NIGHT_LIBRARY := 16
+const NIGHT_FINALE := 17
 const SERIF = preload("res://assets/DejaVuSerif-Bold.ttf")
 const INK := Color("#4b2a1e")
 const PAPER := Color("#fff1d2")
@@ -15,6 +19,9 @@ var page: Control
 var save_path := "user://shift.cfg"
 var confirming_reset := false
 var settings := false
+var album_open := false
+var album_index := -1
+var collection_open := false
 var sound := preload("res://sound.gd").new()
 var save_warning := ""
 var arrival := Timer.new()
@@ -112,7 +119,18 @@ func star(at: Vector2, radius: float) -> Polygon2D:
 func persist() -> void:
 	save_warning = "" if story.save(save_path) == OK else "Не удалось сохранить игру"
 
+func night_art(index: int, sad := false) -> AtlasTexture:
+	var texture := AtlasTexture.new()
+	texture.atlas = preload("res://assets/guests_sad.png") if sad else preload("res://assets/guests.png")
+	var tile := texture.atlas.get_size() / 3
+	var origin := Vector2(index % 3, floori(index / 3.0)) * tile
+	texture.region = Rect2(origin, tile).grow(-3)
+	texture.filter_clip = true
+	return texture
+
 func illustration(index: int) -> Texture2D:
+	if index >= Night.FIRST_PORTRAIT:
+		return night_art(index - Night.FIRST_PORTRAIT)
 	if index == 0:
 		return preload("res://assets/sonya.png")
 	var region := AtlasTexture.new()
@@ -126,6 +144,8 @@ func illustration(index: int) -> Texture2D:
 	return region
 
 func reaction(portrait: int) -> AtlasTexture:
+	if portrait >= Night.FIRST_PORTRAIT:
+		return night_art(portrait - Night.FIRST_PORTRAIT, true)
 	var texture := AtlasTexture.new()
 	if story.mood == Story.Mood.SURPRISED:
 		texture.atlas = preload("res://assets/surprised.png")
@@ -170,25 +190,27 @@ func render() -> void:
 	box(page, Rect2(0, 0, w, h), Color("#703b27"))
 	var ending := story.stage not in [Stage.REQUEST, Stage.THANKS]
 	var room := story.stage in [Stage.HALL, Stage.MEMORY, Stage.GALLERY]
-	var furnished := story.decor >= 0 or story.day > 1
+	var furnished := story.week > 1 or story.decor >= 0 or story.day > 1
 	var scene: int = story.reader.portrait
 	if story.stage == Stage.MORNING:
 		scene = 0
 	elif story.stage == Stage.FINAL:
-		scene = 8
+		scene = NIGHT_FINALE if story.week > 1 else 8
 	elif room or (story.stage == Stage.SHOP and furnished):
 		scene = 3 + story.item_index(1) % 2
-	if settings and story.day > 1:
+	if album_open:
+		scene = NIGHT_LIBRARY if album_index < 0 else Night.FIRST_PORTRAIT + album_index
+	elif settings and (story.week > 1 or story.day > 1):
 		scene = 3 + story.item_index(1) % 2
 	var art := illustration(scene)
 	if not settings:
 		if not arrival.is_stopped():
-			art = preload("res://assets/quiet.png")
+			art = illustration(NIGHT_LIBRARY) if story.week > 1 else preload("res://assets/quiet.png")
 		elif story.mood != Story.Mood.HAPPY:
 			art = reaction(scene)
 	picture(art, Rect2(0, 0, w, desk + 26))
 	if scene in [3, 4]:
-		draw_room(w, desk, story.day if story.decor >= 0 else story.day - 1)
+		draw_room(w, desk, Story.DAYS if story.week > 1 else (story.day if story.decor >= 0 else story.day - 1))
 	for i in ceili((h - desk) / 95):
 		var y := desk + i * 95
 		box(page, Rect2(0, y, w, 92), Color("#914f30") if i % 2 else Color("#84452b"))
@@ -197,16 +219,19 @@ func render() -> void:
 			box(page, Rect2((i * 43 + j * 153) % 700, y + 15 + j * 19, 110 + j * 25, 3), Color("#1805001d"), 2)
 
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
-	if story.stage != Stage.FINAL or settings:
+	if not album_open and (story.stage != Stage.FINAL or settings):
 		var display_day := 2 if story.stage in [Stage.MORNING, Stage.MEMORY] else story.day
-		box(page, Rect2(20, 42, 187, 70), INK, 35, HONEY, 5)
+		if story.week > 1:
+			box(page, Rect2(20, 93, 187, 48), VIOLET, 21, HONEY)
+			caption(page, Rect2(20, 102, 187, 35), "Неделя %d" % story.week, 21, PAPER, true)
+		box(page, Rect2(20, 42, 187, 66), INK, 33, HONEY, 5)
 		caption(page, Rect2(20, 42, 187, 70), "День %d/7" % display_day, 29, PAPER, true)
 		box(page, Rect2(w - 148, 42, 122, 66), INK, 33, HONEY, 5)
 		star(Vector2(w - 110, 75), 24)
 		caption(page, Rect2(w - 88, 42, 48, 66), str(story.stars), 33, PAPER, true)
 
 	if not settings:
-		var menu_top := desk - 118 if story.stage == Stage.FINAL else 128.0
+		var menu_top := desk - 118 if story.stage == Stage.FINAL else (148.0 if story.week > 1 else 128.0)
 		box(page, Rect2(26, menu_top, 80, 80), INK, 40, HONEY, 4)
 		for y in [25, 38, 51]:
 			box(page, Rect2(46, menu_top + y, 40, 5), PAPER, 2)
@@ -214,6 +239,9 @@ func render() -> void:
 	if not save_warning.is_empty():
 		box(page, Rect2(center - 310, 120, 620, 60), INK, 18)
 		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
+	if album_open:
+		draw_album(center, top, bottom)
+		return
 	if settings:
 		draw_menu(center, top, bottom)
 		return
@@ -234,7 +262,7 @@ func render() -> void:
 	box(page, Rect2(center - 335, top, 670, card_h), PAPER, 32, Color("#efbb78"), 9)
 	box(page, Rect2(center - 322, top + 13, 644, card_h - 26), Color.TRANSPARENT, 24, Color("#efd2a3"))
 	var tag_width := maxf(174, SERIF.get_string_size(speaker, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x + 80)
-	box(page, Rect2(center - tag_width / 2, top - 36, tag_width, 68), TEAL, 32, HONEY, 4)
+	box(page, Rect2(center - tag_width / 2, top - 36, tag_width, 68), VIOLET if story.guest_id >= 0 else TEAL, 32, HONEY, 4)
 	caption(page, Rect2(center - tag_width / 2, top - 36, tag_width, 68), speaker, 32, PAPER, true)
 	var message := caption(page, Rect2(center - 300, top + 33, 600, card_h - 58), speech, 29, INK)
 	message.name = "Speech"
@@ -246,6 +274,12 @@ func render() -> void:
 		prompt = "Попробуйте другую книгу"
 	elif story.stage == Stage.THANKS:
 		prompt = "Книга выдана  ·  +1 звезда"
+	if story.guest_id >= 0 and not reading:
+		if story.stage == Stage.THANKS:
+			prompt = {2: "В альбоме новый портрет!", 3: "В альбоме открыт секрет!"}.get(story.week, "Ночной гость  ·  +1 звезда")
+		elif story.mood == Story.Mood.HAPPY:
+			var source: String = Night.GUESTS[story.guest_id].source
+			prompt = "Из книги «%s»" % Catalog.BOOKS[source].title.replace("\n", " ")
 	var instruction := caption(page, Rect2(0, top + card_h, w, 68), prompt, 27, PAPER, true)
 	instruction.name = "Instruction"
 	for i in range(story.reader.options.size()):
@@ -312,18 +346,24 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 	var item: Dictionary = Catalog.DECOR[story.item_index(story.day)] if story.decor >= 0 else {}
 	var heading := "Смена завершена"
 	var note := "Три читателя нашли свои книги! Выберите один предмет для читального зала."
+	if story.week > 1:
+		heading = "Зал после заката"
+		note = "Сохраните прежний предмет или замените его. Три звезды пойдут на уход за залом."
 	if confirming_reset:
 		heading = "Начать заново?"
-		note = "Неделя начнётся с первого дня. Все украшения и подарки будут потеряны."
+		note = "Начать с первой недели? Альбом, украшения и подарки будут потеряны."
 	elif story.stage == Stage.FINAL:
 		heading = "Вечер чтений"
 		note = "Костя читает, Тимур играет, а на стене плывёт кораблик Сони. Все шесть читателей снова вместе!"
+		if story.week > 1:
+			heading = "Ночная встреча"
+			note = "Семь гостей вернулись в свои книги. Из-под обложек доносится тихий смех."
 	elif story.stage == Stage.GALLERY:
 		heading = "Ваш зал"
 		note = "Семь смен, семь покупок и один бумажный кораблик. Спасибо за эту неделю!"
 	elif story.stage in [Stage.HALL, Stage.MEMORY]:
 		heading = "Читальный зал"
-		note = item.note
+		note = item.note if story.week == 1 else "Рыжик обошёл зал и свернулся у окна. На полках снова слышен шёпот."
 	elif story.stage == Stage.MORNING:
 		heading = "Соня"
 		note = "Мы прочли две истории! Дедушка научил меня складывать кораблики. Этот — для вас!"
@@ -341,8 +381,14 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 		action_button(cx - 318, bottom, 304, "Заново", restart, true)
 	elif story.stage in [Stage.FINAL, Stage.GALLERY]:
 		if story.stage == Stage.FINAL:
-			caption(page, Rect2(cx - 292, cy - 137, 584, 76), "Неделя завершена", 37, TEAL, true)
-			caption(page, Rect2(cx - 285, cy - 42, 570, 148), "Выдано книг — 21\nУкрашений в зале — 7\nА Рыжик проспал весь концерт.", 29, INK)
+			caption(page, Rect2(cx - 292, cy - 154, 584, 76), "Неделя %d завершена" % story.week, 34, TEAL, true)
+			var next := "На полке светится книга. На второй неделе из неё выйдут первые ночные гости."
+			if story.week == 2:
+				next = "Все семь портретов в альбоме! На следующей неделе гости принесут новые просьбы и поделятся секретами."
+			elif story.week >= 3:
+				next = "Все секреты открыты. Можно продолжать знакомые истории с новым расписанием."
+			caption(page, Rect2(cx - 285, cy - 77, 570, 146), next, 27, INK)
+			action_button(cx - 276, cy + 74, 552, "Начать неделю %d" % (story.week + 1), story.next_week)
 		else:
 			draw_collection(cx, cy, Story.DAYS)
 		var label := "В зал" if story.stage == Stage.FINAL else "На вечер"
@@ -367,8 +413,10 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 			var person := story.visit(i)
 			var title: String = Catalog.BOOKS[person.answer].title.replace("\n", " ")
 			caption(page, Rect2(cx - 300, cy - 88 + i * 58, 600, 58), "%s  ·  «%s»" % [person.name, title], 27, INK)
-		caption(page, Rect2(cx - 300, cy + 98, 600, 66), "Покупка  ·  %s за 3 звезды" % item.name.to_lower(), 27, TEAL, true)
-		action_button(cx - 306, bottom, 612, "На вечер чтений" if story.day == Story.DAYS else "На следующее утро", story.advance)
+		var purchase := "Покупка" if story.week == 1 else "В зале"
+		caption(page, Rect2(cx - 300, cy + 98, 600, 66), "%s  ·  %s за 3 звезды" % [purchase, item.name.to_lower()], 27, TEAL, true)
+		var evening := "На вечер чтений" if story.week == 1 else "На ночную встречу"
+		action_button(cx - 306, bottom, 612, evening if story.day == Story.DAYS else "На следующее утро", story.advance)
 
 func draw_shop(cx: float, cy: float, bottom: float) -> void:
 	for i in 2:
@@ -390,7 +438,10 @@ func draw_shop(cx: float, cy: float, bottom: float) -> void:
 		caption(page, Rect2(cx - 320, bottom, 640, 96), "Нажмите, чтобы увидеть в зале", 28, PAPER, true)
 		return
 	var title: String = Catalog.DECOR[story.item_index(story.day)].name
-	action_button(cx - 317, bottom, 634, "Купить · " + title, story.buy)
+	var verb := "Купить"
+	if story.week > 1:
+		verb = "Оставить" if ((story.choices >> (story.day - 1)) & 1) == story.decor else "Заменить"
+	action_button(cx - 317, bottom, 634, verb + " · " + title, story.buy)
 
 func ornament(texture: Texture2D, rect: Rect2) -> void:
 	var image := TextureRect.new()
@@ -425,22 +476,80 @@ func draw_collection(cx: float, cy: float, count: int) -> void:
 	caption(page, Rect2(cx - 287, cy - 156, 574, 70), "Читальный зал", 32, TEAL, true)
 	var summary := "  ·  ".join(items) if count else "После смены выберите первое украшение за три звезды."
 	caption(page, Rect2(cx - 270, cy - 80, 540, 173), summary, 28, INK)
-	if count > 0 and (story.day > 1 or story.stage in [Stage.MORNING, Stage.MEMORY]):
+	if count > 0 and (story.week > 1 or story.day > 1 or story.stage in [Stage.MORNING, Stage.MEMORY]):
 		picture(preload("res://assets/boat.svg"), Rect2(cx - 58, cy + 89, 116, 58))
 
 func draw_menu(cx: float, top: float, bottom: float) -> void:
 	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
-	caption(page, Rect2(cx - 295, top + 18, 590, 75), "Настройки звука", 36, INK, true)
+	if collection_open:
+		var owned := story.day - 1 + int(story.stage not in [Stage.REQUEST, Stage.THANKS, Stage.SHOP])
+		draw_collection(cx, (top + bottom) / 2, Story.DAYS if story.week > 1 else owned)
+		action_button(cx - 285, bottom, 570, "К меню", close_panel)
+		return
+	var y := (top + bottom) / 2 - 303
+	caption(page, Rect2(cx - 295, y - 25, 590, 75), "Между полок", 36, INK, true)
 	for i in 2:
 		var enabled := story.music if i == 0 else story.effects
 		var text := ("Музыка" if i == 0 else "Страницы") + (" · вкл" if enabled else " · выкл")
-		action_button(cx - 285, top + 105 + i * 112, 570, text, toggle_sound.bind(i), not enabled)
-	var owned := story.day - 1 + int(story.stage not in [Stage.REQUEST, Stage.THANKS, Stage.SHOP])
-	draw_collection(cx, (top + 321 + bottom - 38) / 2, owned)
+		action_button(cx - 285, y + 61 + i * 108, 570, text, toggle_sound.bind(i), not enabled)
+	action_button(cx - 285, y + 277, 570, "Мелодия · " + sound.TITLES[story.track], change_track, true)
+	action_button(cx - 285, y + 385, 570, "Читальный зал", show_collection)
+	action_button(cx - 285, y + 493, 570, "Альбом гостей · %d/7" % story.portrait_count(), open_album)
 	action_button(cx - 285, bottom, 570, "Продолжить", toggle_menu)
+
+func draw_album(cx: float, top: float, bottom: float) -> void:
+	var cy := (top + bottom) / 2 - 20
+	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
+	box(page, Rect2(cx - 260, top - 34, 520, 72), VIOLET, 34, HONEY, 4)
+	caption(page, Rect2(cx - 260, top - 34, 520, 72), "Альбом ночных гостей", 32, PAPER, true)
+	if album_index >= 0:
+		var entry: Dictionary = Night.GUESTS[album_index]
+		var title: String = Catalog.BOOKS[entry.source].title.replace("\n", " ")
+		caption(page, Rect2(cx - 310, cy - 230, 620, 84), entry.name, 44, VIOLET, true)
+		caption(page, Rect2(cx - 300, cy - 142, 600, 60), entry.title, 30, TEAL, true)
+		caption(page, Rect2(cx - 299, cy - 72, 598, 80), "Из книги «%s»" % title, 28, INK)
+		var secret := "Секрет откроется после второй встречи. Подберите гостю ещё одну книгу на следующей неделе."
+		if story.has_secret(album_index):
+			secret = entry.secret
+		caption(page, Rect2(cx - 275, cy + 34, 550, 196), secret, 29, INK)
+		action_button(cx - 285, bottom, 570, "К портретам", open_album)
+		return
+	var description := "Ночные гости появятся со второй недели." if story.week == 1 else "Откройте портрет, чтобы прочесть историю."
+	caption(page, Rect2(cx - 295, cy - 254, 590, 88), description, 28, INK)
+	for i in Night.GUESTS.size():
+		var x := cx - (300 if i < 4 else 224) + (i % 4) * 151
+		var y := cy - 145 + (191 if i >= 4 else 0)
+		var rect := Rect2(x, y, 143, 171)
+		box(page, rect, VIOLET, 14, HONEY, 3)
+		if story.has_portrait(i):
+			picture(night_art(i), Rect2(x + 6, y + 6, 131, 115))
+			var label: String = Night.GUESTS[i].name
+			caption(page, Rect2(x, y + 120, 143, 44), label, 23, PAPER)
+			if story.has_secret(i):
+				star(Vector2(x + 121, y + 25), 19)
+			touch(page, rect, label, open_album.bind(i))
+		else:
+			caption(page, rect, "?", 46, HONEY, true)
+	action_button(cx - 285, bottom, 570, "К меню", close_panel)
+
+func open_album(index := -1) -> void:
+	album_open = true
+	album_index = index
+
+func show_collection() -> void:
+	collection_open = true
+
+func close_panel() -> void:
+	album_open = false
+	collection_open = false
+	album_index = -1
+
+func change_track() -> void:
+	story.track = 1 - story.track
 
 func toggle_menu() -> void:
 	settings = not settings
+	close_panel()
 
 func toggle_sound(index: int) -> void:
 	if index == 0:
@@ -458,6 +567,7 @@ func restart() -> void:
 	confirming_reset = false
 	var previous := story
 	story = Story.new()
+	story.track = previous.track
 	story.music = previous.music
 	story.effects = previous.effects
 
@@ -466,7 +576,11 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if settings:
+		if album_index >= 0:
+			open_album()
+		elif album_open or collection_open:
+			close_panel()
+		elif settings:
 			toggle_menu()
 		elif confirming_reset:
 			cancel_reset()

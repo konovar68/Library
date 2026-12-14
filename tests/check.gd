@@ -3,9 +3,11 @@ extends SceneTree
 const Story = preload("res://story.gd")
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
+const Night = Story.Night
 const Schedule = Story.Schedule
 var save_path := "user://test-shift-%d.cfg" % OS.get_process_id()
 var game
+var shots := "res://build/"
 var checks := 0
 var failures := 0
 
@@ -25,7 +27,7 @@ func capture(id: String) -> void:
 		if game.story.stage == Stage.THANKS and game.story.day == 1:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
-		check(root.get_texture().get_image().save_png("res://build/%s.png" % id) == OK, "screenshot")
+		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
 	if game.page.has_node("Speech"):
 		var speech = game.page.get_node("Speech")
 		check(speech.position.y + speech.size.y <= game.page.get_node("Instruction").position.y - 12, id + " overflows")
@@ -135,7 +137,108 @@ func check_paths() -> void:
 				s.advance()
 		check(s.stage == Stage.FINAL and s.choices == mask and s.valid(s.snapshot()), "decor path %d" % mask)
 
+func check_later_schedules() -> void:
+	for i in 100:
+		var order := Night.generate()
+		check(Night.valid(order), "valid guest order")
+		for week in [2, 3]:
+			for pos in order.size():
+				var person := Night.person(order[pos], week, pos)
+				check(person.options.count(person.answer) == 1 and person.options.size() == 3, "guest answer")
+				check(person.options.has(person.surprise) and person.surprise != person.answer, "guest reaction")
+				for book in person.options:
+					check(Catalog.BOOKS.has(book), "existing guest book")
+				check(not person.replies[person.options.find(person.answer)].ends_with(person.hint), "positive reply")
+
+func check_nights() -> void:
+	var old = game.story.snapshot()
+	for key in ["week", "track", "album"]:
+		old.erase(key)
+	old.version = 3
+	var file := ConfigFile.new()
+	file.set_value("game", "shift", old)
+	file.save(save_path)
+	launch()
+	check(game.story.week == 1 and game.story.stage == Stage.FINAL and game.story.order == old.order, "legacy concert")
+	press("Меню")
+	press("Альбом гостей · 0/7")
+	await capture("EmptyAlbum")
+	press("К меню")
+	press("Мелодия · Тихий дождь")
+	reload_game()
+	check(game.story.track == 1 and game.sound.music.playing, "alternate track persists")
+	press("Меню")
+	press("Мелодия · Между полок")
+	press("Продолжить")
+	for week in [2, 3, 4]:
+		var choices = game.story.choices
+		press("Начать неделю %d" % week)
+		reload_game()
+		check(game.story.week == week and game.story.choices == choices, "room kept")
+		var seen := []
+		for day in range(1, 8):
+			var night_count := 0
+			for i in 3:
+				var person = game.story.reader
+				var guest: int = game.story.guest_id
+				var magic := guest >= 0
+				if magic:
+					night_count += 1
+					seen.append(guest)
+				var id := "W%dD%dV%d" % [week, day, i]
+				if week <= 3:
+					await capture("Request" + id)
+				press(person.question)
+				if magic and week <= 3:
+					await capture("Guest%d_%d" % [week, guest])
+				for book in person.options:
+					if book != person.answer:
+						var album = game.story.album
+						press(Catalog.BOOKS[book].title)
+						press("Выдать книгу")
+						check(game.story.album == album and game.story.stage == Stage.REQUEST, "no early reward")
+						if magic and week == 2:
+							await capture("Sad%d" % guest)
+				press(Catalog.BOOKS[person.answer].title)
+				press("Выдать книгу")
+				check(game.story.stage == Stage.THANKS and game.story.stars == i + 1, "late award")
+				if magic:
+					check(game.story.has_portrait(guest) and game.story.has_secret(guest) == (week >= 3), "album milestone")
+					reload_game()
+					if week <= 3:
+						await capture("Gift" + id)
+				press("Итоги смены" if i == 2 else "Следующий читатель")
+				if i < 2:
+					press("Пропустить паузу")
+			check(night_count == 1, "one magical visitor per day")
+			var side: int = (day + week) % 2
+			var item: String = Catalog.DECOR[2 * (day - 1) + side].name
+			press(item)
+			var keep: bool = ((game.story.choices >> (day - 1)) & 1) == side
+			press(("Оставить · " if keep else "Заменить · ") + item)
+			reload_game()
+			check(game.story.item_index(day) == (day - 1) * 2 + side, "room change")
+			press("На ночную встречу" if day == 7 else "На следующее утро")
+		check(game.story.stage == Stage.FINAL and game.story.portrait_count() == 7, "night finale")
+		await capture("NightFinal%d" % week)
+		press("Меню")
+		press("Альбом гостей · 7/7")
+		await capture("Album%d" % week)
+		for index in 7:
+			check(seen.count(index) == 1, "every spirit visits")
+			press(Night.GUESTS[index].name)
+			check(game.album_index == index, "album page")
+			if week <= 3:
+				await capture("Secret%d_%d" % [week, index])
+			press("К портретам")
+		press("К меню")
+		press("Продолжить")
+
 func run() -> void:
+	shots += "%dx%d/" % [root.size.x, root.size.y]
+	if DisplayServer.get_name() != "headless":
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(shots))
+	check_later_schedules()
 	check_legacy()
 	check_schedule()
 	check_paths()
@@ -240,6 +343,7 @@ func run() -> void:
 		press("Продолжить")
 	check(game.story.stage == Stage.FINAL, "concert")
 	await capture("Concert")
+	await check_nights()
 	press("В зал")
 	reload_game()
 	await capture("Gallery")

@@ -2,6 +2,7 @@ extends RefCounted
 
 const Catalog = preload("res://catalog.gd")
 const Schedule = preload("res://schedule.gd")
+const Night = preload("res://night.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -9,7 +10,11 @@ enum Mood { HAPPY, SURPRISED, DISAPPOINTED }
 enum Line { REQUEST, HINT, FEEDBACK }
 
 var order := Schedule.generate()
+var week := 1
 var day := 1
+var track := 0
+# Семь портретов и семь историй за повторные встречи.
+var album := 0
 # Один бит на смену. 0 — левый предмет, 1 — правый.
 var choices := 0
 var music := 1
@@ -25,7 +30,36 @@ var reader: Dictionary:
 	get: return visit(visitor)
 
 func visit(index: int) -> Dictionary:
-	return Schedule.person(order[(day - 1) * Schedule.PER_DAY + index])
+	var pos := (day - 1) * Schedule.PER_DAY + index
+	return Schedule.person(order[pos]) if week == 1 else Night.person(order[pos], week, pos)
+
+var guest_id: int:
+	get: return reader.portrait - Night.FIRST_PORTRAIT
+
+func has_portrait(id: int) -> bool:
+	return (album & (1 << id)) != 0
+
+func has_secret(id: int) -> bool:
+	return (album & (1 << (id + Night.GUESTS.size()))) != 0
+
+func portrait_count() -> int:
+	var count := 0
+	for i in Night.GUESTS.size():
+		count += int(has_portrait(i))
+	return count
+
+func next_week() -> void:
+	if stage not in [Stage.FINAL, Stage.GALLERY]:
+		return
+	week += 1
+	day = 1
+	order = Night.generate()
+	visitor = 0
+	line = Line.REQUEST
+	stage = Stage.REQUEST
+	selected = -1
+	last_try = -1
+	decor = -1
 
 var mood: Mood:
 	get:
@@ -65,12 +99,15 @@ func give() -> void:
 	selected = -1
 	line = Line.FEEDBACK
 	if reader.options[last_try] == reader.answer:
+		if guest_id >= 0:
+			var offset := Night.GUESTS.size() if has_portrait(guest_id) else 0
+			album |= 1 << (guest_id + offset)
 		stage = Stage.THANKS
 
 func advance() -> void:
 	if stage == Stage.HALL and day == DAYS:
 		stage = Stage.FINAL
-	elif stage == Stage.HALL and day == 1:
+	elif stage == Stage.HALL and day == 1 and week == 1:
 		stage = Stage.MORNING
 	elif stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY]:
 		day += 1
@@ -94,12 +131,12 @@ func preview(index: int) -> void:
 
 func buy() -> void:
 	if stage == Stage.SHOP and decor >= 0 and stars >= PRICE:
-		choices |= decor << (day - 1)
+		choices = (choices & ~(1 << (day - 1))) | (decor << (day - 1))
 		stage = Stage.HALL
 
 func item_index(number: int) -> int:
 	var side := (choices >> (number - 1)) & 1
-	if number == day and stage == Stage.SHOP:
+	if number == day and stage == Stage.SHOP and decor >= 0:
 		side = decor
 	return (number - 1) * 2 + side
 
@@ -114,7 +151,8 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 3, "order": order, "day": day, "choices": choices,
+	return {"version": 4, "week": week, "album": album, "track": track,
+		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
 		"selected": selected, "last_try": last_try, "decor": decor}
 
@@ -147,8 +185,16 @@ func restore(path: String) -> bool:
 			return false
 		data.order = Schedule.generate(data.day)
 		data.version = 3
+	if data.get("version") == 3:
+		data.version = 4
+		data.week = 1
+		data.album = 0
+		data.track = 0
 	if not valid(data):
 		return false
+	week = data.week
+	album = data.album
+	track = data.track
 	order = data.order
 	day = data.day
 	choices = data.choices
@@ -163,29 +209,39 @@ func restore(path: String) -> bool:
 	return true
 
 func valid(data: Dictionary) -> bool:
-	if not data.get("order") is PackedInt32Array or not Schedule.valid(data.order):
+	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
 		if field != "order" and not data.get(field) is int:
 			return false
-	if data.version != 3 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.week < 1 or data.track not in [0, 1] or data.album < 0 or data.album >= (1 << 14):
+		return false
+	if data.week == 1:
+		if data.album != 0 or not Schedule.valid(data.order):
+			return false
+	elif not Night.valid(data.order):
+		return false
+	if data.version != 4 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.stage not in Stage.values() or data.line not in Line.values():
 		return false
 	if data.day < 1 or data.day > DAYS or data.music not in [0, 1] or data.effects not in [0, 1]:
 		return false
-	if data.stage in [Stage.MORNING, Stage.MEMORY] and data.day != 1:
+	if data.stage in [Stage.MORNING, Stage.MEMORY] and (data.day != 1 or data.week != 1):
 		return false
 	if data.stage in [Stage.FINAL, Stage.GALLERY] and data.day != DAYS:
 		return false
 	var paid: bool = data.stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY, Stage.FINAL, Stage.GALLERY]
-	if data.decor not in [-1, 0, 1] or data.choices < 0 or data.choices >= (1 << (data.day - 1 + int(paid))):
+	var available: int = DAYS if data.week > 1 else data.day - 1 + int(paid)
+	if data.decor not in [-1, 0, 1] or data.choices < 0 or data.choices >= (1 << available):
 		return false
-	if paid and data.decor != (data.choices >> (data.day - 1)):
+	if paid and data.decor != ((data.choices >> (data.day - 1)) & 1):
 		return false
 	if data.stage in [Stage.REQUEST, Stage.THANKS] and data.decor != -1:
 		return false
-	var person := Schedule.person(data.order[(data.day - 1) * Schedule.PER_DAY + data.visitor])
+	var pos: int = (data.day - 1) * Schedule.PER_DAY + data.visitor
+	var id: int = data.order[pos]
+	var person := Schedule.person(id) if data.week == 1 else Night.person(id, data.week, pos)
 	for index in [data.selected, data.last_try]:
 		if index < -1 or index >= person.options.size():
 			return false

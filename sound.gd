@@ -1,10 +1,12 @@
 extends Node
+const TRACKS = [preload("res://assets/twilight.ogg"), preload("res://assets/reading.ogg")]
+const TITLES = ["Тихий дождь", "Между полок"]
 
 var music := AudioStreamPlayer.new()
 var pages := AudioStreamPlayer.new()
 
 func _ready() -> void:
-	music.stream = preload("res://assets/reading.ogg")
+	music.stream = TRACKS[0]
 	music.volume_db = -10
 	pages.stream = preload("res://assets/page.wav")
 	pages.volume_db = -9
@@ -12,6 +14,9 @@ func _ready() -> void:
 	add_child(pages)
 
 func update(story, turn_page := false) -> void:
+	if music.stream != TRACKS[story.track]:
+		music.stop()
+		music.stream = TRACKS[story.track]
 	if story.music and not music.playing:
 		music.play()
 	elif not story.music:
