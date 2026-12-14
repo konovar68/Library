@@ -1,51 +1,129 @@
 extends RefCounted
 
-const REQUEST := "Мы с дедушкой хотим почитать про путешествия. Только до сна у нас всего десять минут!"
-const QUESTION := "А куда хочется отправиться?"
-const HINT := "К морю! Дедушка раньше работал на маяке. Вот бы успеть прочитать целую историю перед сном!"
-const BOOKS := [
-	{
-		"title": "За синим\nгоризонтом",
-		"cover": preload("res://assets/voyage.svg"),
-		"summary": "Большой роман о кругосветном плавании. От первой до последней страницы — ни одной остановки!",
-		"reply": "Целый роман за десять минут? Мы же уснём на первой странице! Есть что-нибудь покороче?",
-		"fits": false,
-	},
-	{
-		"title": "Письма\nс маяка",
-		"cover": preload("res://assets/light.svg"),
-		"summary": "Семь коротких историй о море и старом маяке. Каждую можно прочитать за пять минут.",
-		"reply": "Успеем прочесть даже две! А потом дедушка расскажет про свой маяк. Спасибо!",
-		"fits": true,
-	},
-	{
-		"title": "Сад\nна крыше",
-		"cover": preload("res://assets/garden.svg"),
-		"summary": "Короткие рассказы о соседях, которые вырастили сад на крыше городского дома.",
-		"reply": "Какой чудесный сад! Но дедушка так скучает по морю… Может, найдётся что-то о нём?",
-		"fits": false,
-	},
-]
+const Catalog = preload("res://catalog.gd")
+const PRICE := 3
+enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY }
+enum Line { REQUEST, HINT, FEEDBACK }
 
+var stage := Stage.REQUEST
+var visitor := 0
+var line := Line.REQUEST
 var selected := -1
-var asked := false
-var completed := false
-var speech := REQUEST
+var last_try := -1
+var decor := -1
+
+var reader: Dictionary:
+	get: return Catalog.READERS[visitor]
+
+var speech: String:
+	get:
+		match line:
+			Line.HINT: return reader.hint
+			Line.FEEDBACK: return reader.replies[last_try]
+			_: return reader.request
+
+# Выдачи идут строго по порядку. Повторное открытие экрана не меняет баланс.
+var issued: int:
+	get: return visitor + int(stage != Stage.REQUEST)
+
+var stars: int:
+	get: return issued - (PRICE if stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY] else 0)
+
+func book(index: int) -> Dictionary:
+	return Catalog.BOOKS[reader.options[index]]
 
 func ask() -> void:
-	if not completed and not asked:
-		asked = true
-		selected = -1
-		speech = HINT
+	if stage == Stage.REQUEST:
+		line = Line.REQUEST if line == Line.HINT else Line.HINT
 
 func choose(index: int) -> void:
-	if not completed and index >= 0 and index < BOOKS.size():
+	if stage == Stage.REQUEST and index >= 0 and index < reader.options.size():
 		selected = -1 if selected == index else index
 
 func give() -> void:
-	if completed or selected == -1:
+	if stage != Stage.REQUEST or selected == -1:
 		return
-	var book: Dictionary = BOOKS[selected]
-	speech = book.reply
-	completed = book.fits
+	last_try = selected
 	selected = -1
+	line = Line.FEEDBACK
+	if reader.options[last_try] == reader.answer:
+		stage = Stage.THANKS
+
+func advance() -> void:
+	if stage == Stage.HALL:
+		stage = Stage.MORNING
+	elif stage == Stage.THANKS:
+		if issued == Catalog.READERS.size():
+			stage = Stage.SHOP
+		else:
+			visitor += 1
+			stage = Stage.REQUEST
+			last_try = -1
+			line = Line.REQUEST
+
+func preview(index: int) -> void:
+	if stage == Stage.SHOP and index >= 0 and index < Catalog.DECOR.size():
+		decor = index
+
+func buy() -> void:
+	if stage == Stage.SHOP and decor >= 0 and stars >= PRICE:
+		stage = Stage.HALL
+
+func toggle_hall() -> void:
+	if stage == Stage.MORNING:
+		stage = Stage.MEMORY
+	elif stage == Stage.MEMORY:
+		stage = Stage.MORNING
+
+func snapshot() -> Dictionary:
+	return {"version": 1, "visitor": visitor, "stage": stage, "line": line,
+		"selected": selected, "last_try": last_try, "decor": decor}
+
+func save(path: String) -> Error:
+	var file := ConfigFile.new()
+	file.set_value("game", "shift", snapshot())
+	var error := file.save(path + ".tmp")
+	if error != OK:
+		return error
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path + ".tmp"),
+		ProjectSettings.globalize_path(path))
+
+func restore(path: String) -> bool:
+	var file := ConfigFile.new()
+	if not FileAccess.file_exists(path) or file.load(path) != OK:
+		return false
+	var data = file.get_value("game", "shift", {})
+	if not data is Dictionary or not valid(data):
+		return false
+	visitor = data.visitor
+	stage = data.stage
+	line = data.line
+	selected = data.selected
+	last_try = data.last_try
+	decor = data.decor
+	return true
+
+func valid(data: Dictionary) -> bool:
+	for field in snapshot():
+		if not data.get(field) is int:
+			return false
+	if data.version != 1 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+		return false
+	if data.stage not in Stage.values() or data.line not in Line.values():
+		return false
+	if data.decor < -1 or data.decor >= Catalog.DECOR.size():
+		return false
+	if data.stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY] and data.decor == -1:
+		return false
+	var person: Dictionary = Catalog.READERS[data.visitor]
+	for index in [data.selected, data.last_try]:
+		if index < -1 or index >= person.options.size():
+			return false
+	if data.line == Line.FEEDBACK and data.last_try == -1:
+		return false
+	var correct: bool = data.last_try >= 0 and person.options[data.last_try] == person.answer
+	if data.stage == Stage.REQUEST:
+		return not correct
+	if data.stage != Stage.THANKS and data.visitor != Catalog.READERS.size() - 1:
+		return false
+	return correct and data.selected == -1 and data.line == Line.FEEDBACK

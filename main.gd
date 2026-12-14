@@ -1,6 +1,9 @@
 extends Control
 
+const Catalog = preload("res://catalog.gd")
+const SHIFT = preload("res://assets/shift.png")
 const Story = preload("res://story.gd")
+const Stage = Story.Stage
 const SERIF = preload("res://assets/DejaVuSerif-Bold.ttf")
 const INK := Color("#4b2a1e")
 const PAPER := Color("#fff1d2")
@@ -8,8 +11,13 @@ const HONEY := Color("#ffd681")
 const TEAL := Color("#205b52")
 var story := Story.new()
 var page: Control
+var save_path := "user://shift.cfg"
+var confirming_reset := false
+var save_warning := ""
 
 func _ready() -> void:
+	if FileAccess.file_exists(save_path) and not story.restore(save_path):
+		save_warning = "Не удалось прочитать сохранение"
 	resized.connect(render)
 	render()
 
@@ -56,10 +64,12 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 	button.position = rect.position
 	button.size = rect.size
 	button.pressed.connect(func():
-		var was_complete: bool = story.completed
+		var before := story.snapshot()
 		action.call()
+		if before != story.snapshot():
+			persist()
 		render()
-		if not was_complete and story.completed:
+		if before.stage == Stage.REQUEST and story.stage == Stage.THANKS:
 			celebrate()
 	)
 	for state in ["hover", "pressed", "hover_pressed"]:
@@ -78,6 +88,30 @@ func star(at: Vector2, radius: float) -> Polygon2D:
 	shape.color = Color("#ffc44d")
 	page.add_child(shape)
 	return shape
+
+func persist() -> void:
+	save_warning = "" if story.save(save_path) == OK else "Не удалось сохранить игру"
+
+func illustration(index: int) -> Texture2D:
+	if index == 0:
+		return preload("res://assets/sonya.png")
+	var region := AtlasTexture.new()
+	region.atlas = SHIFT
+	var tile := SHIFT.get_size() / 2
+	var origin := Vector2((index - 1) % 2, floori((index - 1) / 2.0)) * tile
+	region.region = Rect2(origin, tile).grow(-3)
+	region.filter_clip = true
+	return region
+
+func picture(texture: Texture2D, rect: Rect2) -> void:
+	var image := TextureRect.new()
+	image.texture = texture
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.position = rect.position
+	image.size = rect.size
+	image.mouse_filter = MOUSE_FILTER_IGNORE
+	page.add_child(image)
 
 func render() -> void:
 	if page:
@@ -98,12 +132,13 @@ func render() -> void:
 	var card_h := gap - 76
 
 	box(page, Rect2(0, 0, w, h), Color("#703b27"))
-	var background := TextureRect.new()
-	background.texture = preload("res://assets/sonya.png")
-	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	background.size = Vector2(w, desk + 26)
-	page.add_child(background)
+	var ending := story.stage in [Stage.SHOP, Stage.HALL, Stage.MORNING, Stage.MEMORY]
+	var scene := story.visitor
+	if story.stage == Stage.MORNING:
+		scene = 0
+	elif ending and story.decor >= 0:
+		scene = 3 + story.decor
+	picture(illustration(scene), Rect2(0, 0, w, desk + 26))
 	for i in ceili((h - desk) / 95):
 		var y := desk + i * 95
 		box(page, Rect2(0, y, w, 92), Color("#914f30") if i % 2 else Color("#84452b"))
@@ -113,16 +148,23 @@ func render() -> void:
 
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
 	box(page, Rect2(26, 42, 168, 66), INK, 33, HONEY, 5)
-	caption(page, Rect2(26, 42, 168, 66), "День 1", 31, PAPER, true)
+	caption(page, Rect2(26, 42, 168, 66), "День 2" if story.stage in [Stage.MORNING, Stage.MEMORY] else "День 1", 31, PAPER, true)
 	box(page, Rect2(w - 148, 42, 122, 66), INK, 33, HONEY, 5)
 	star(Vector2(w - 110, 75), 24)
-	caption(page, Rect2(w - 88, 42, 48, 66), str(int(story.completed)), 33, PAPER, true)
+	caption(page, Rect2(w - 88, 42, 48, 66), str(story.stars), 33, PAPER, true)
+
+	if not save_warning.is_empty():
+		box(page, Rect2(center - 310, 120, 620, 60), INK, 18)
+		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
+	if ending:
+		draw_ending(center, top, bottom)
+		return
 
 	var reading := story.selected >= 0
-	var speaker := "Соня"
+	var speaker: String = story.reader.name
 	var speech: String = story.speech
 	if reading:
-		var book: Dictionary = Story.BOOKS[story.selected]
+		var book: Dictionary = story.book(story.selected)
 		speaker = book.title.replace("\n", " ")
 		speech = book.summary
 	box(page, Rect2(center - 335, top, 670, card_h), PAPER, 32, Color("#efbb78"), 9)
@@ -133,15 +175,15 @@ func render() -> void:
 	var message := caption(page, Rect2(center - 300, top + 33, 600, card_h - 58), speech, 29, INK)
 	message.name = "Speech"
 
-	var prompt := "Выберите книгу"
+	var prompt := "Читатель %d из %d  ·  Выберите книгу" % [story.visitor + 1, Catalog.READERS.size()]
 	if reading:
 		prompt = "Выдать или выбрать другую?"
-	elif story.completed:
+	elif story.stage == Stage.THANKS:
 		prompt = "Книга выдана  ·  +1 звезда"
 	var instruction := caption(page, Rect2(0, top + card_h, w, 68), prompt, 27, PAPER, true)
 	instruction.name = "Instruction"
-	for i in Story.BOOKS.size():
-		var chosen: bool = story.selected == i or (story.completed and Story.BOOKS[i].fits)
+	for i in range(story.reader.options.size()):
+		var chosen: bool = story.selected == i or (story.stage == Stage.THANKS and story.last_try == i)
 		var x := center + (i - 1) * 224 - 100
 		draw_book(i, Vector2(x, shelf - 281 - (13 if chosen else 0)), chosen)
 	box(page, Rect2(0, shelf, w, 40), Color("#502a20"), 0, Color.TRANSPARENT, 10)
@@ -149,18 +191,18 @@ func render() -> void:
 	box(page, Rect2(0, shelf, w, 8), Color("#e09854"))
 	box(page, Rect2(0, shelf + 19, w, 3), Color("#914b2c"))
 
-	if story.completed:
-		action_button(center - 280, bottom, 560, "Сыграть ещё раз", restart)
+	if story.stage == Stage.THANKS:
+		var next := "Итоги смены" if story.issued == Catalog.READERS.size() else "Следующий читатель"
+		action_button(center - 304, bottom, 608, next, story.advance)
 	elif reading:
 		action_button(center - 320, bottom, 220, "Назад", deselect, true)
 		action_button(center - 78, bottom, 398, "Выдать книгу", story.give)
-	elif story.asked:
-		action_button(center - 280, bottom, 560, "Вспомнить просьбу" if story.speech == Story.HINT else "Куда хочется поехать?", recall)
 	else:
-		action_button(center - 318, bottom, 636, Story.QUESTION, story.ask)
+		var question: String = "Вспомнить просьбу" if story.line == Story.Line.HINT else story.reader.question
+		action_button(center - 318, bottom, 636, question, story.ask)
 
 func draw_book(index: int, pos: Vector2, chosen: bool) -> void:
-	var book: Dictionary = Story.BOOKS[index]
+	var book: Dictionary = story.book(index)
 	var rect := Rect2(pos, Vector2(200, 278))
 	var base := box(page, rect, Color("#422523"), 10, Color.TRANSPARENT, 8)
 	if chosen:
@@ -173,7 +215,7 @@ func draw_book(index: int, pos: Vector2, chosen: bool) -> void:
 	base.add_child(cover)
 	var title := caption(base, Rect2(20, 42, 168, 63), book.title, 22, Color("#fff4d5"), true)
 	title.add_theme_constant_override("line_spacing", 0)
-	if not story.completed:
+	if story.stage == Stage.REQUEST:
 		touch(base, Rect2(Vector2.ZERO, rect.size), book.title, story.choose.bind(index))
 
 func action_button(x: float, y: float, width: float, value: String, action: Callable, secondary := false) -> void:
@@ -182,22 +224,96 @@ func action_button(x: float, y: float, width: float, value: String, action: Call
 	caption(page, rect, value, 30, INK if secondary else PAPER, true)
 	touch(page, rect, value, action)
 
+func draw_ending(cx: float, top: float, bottom: float) -> void:
+	var item: Dictionary = Catalog.DECOR[story.decor] if story.decor >= 0 else {}
+	var heading := "Смена завершена"
+	var note := "Три читателя нашли свои книги! Выберите один предмет для читального зала."
+	if confirming_reset:
+		heading = "Начать заново?"
+		note = "Смена начнётся с первого читателя. Украшение и подарок Сони будут удалены."
+	elif story.stage in [Stage.HALL, Stage.MEMORY]:
+		heading = "Читальный зал"
+		note = item.note
+	elif story.stage == Stage.MORNING:
+		heading = "Соня"
+		note = "Мы прочли две истории! Дедушка научил меня складывать кораблики. Этот — для вас!"
+
+	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
+	box(page, Rect2(cx - 244, top - 37, 488, 76), TEAL, 38, HONEY, 4)
+	caption(page, Rect2(cx - 244, top - 37, 488, 76), heading, 34, PAPER, true)
+	caption(page, Rect2(cx - 298, top + 50, 596, 150), note, 29, INK)
+	var area_top := top + 218
+	var area_bottom := bottom - 65
+	var cy := (area_top + area_bottom) / 2
+	if confirming_reset:
+		picture(preload("res://assets/boat.svg"), Rect2(cx - 132, cy - 66, 264, 132))
+		action_button(cx + 14, bottom, 304, "Отмена", cancel_reset)
+		action_button(cx - 318, bottom, 304, "Заново", restart, true)
+	elif story.stage == Stage.SHOP:
+		draw_shop(cx, cy, bottom)
+	elif story.stage == Stage.MEMORY:
+		picture(preload("res://assets/boat.svg"), Rect2(cx - 111, cy - 148, 222, 111))
+		caption(page, Rect2(cx - 300, cy - 12, 600, 112), item.name + " и кораблик Сони", 31, TEAL, true)
+		action_button(cx - 317, bottom, 300, "К Соне", story.toggle_hall)
+		action_button(cx + 17, bottom, 300, "Заново", confirm_reset, true)
+	elif story.stage == Stage.MORNING:
+		picture(preload("res://assets/boat.svg"), Rect2(cx - 147, cy - 170, 294, 147))
+		caption(page, Rect2(cx - 310, cy - 28, 620, 75), "Бумажный кораблик", 32, TEAL, true)
+		caption(page, Rect2(cx - 281, cy + 47, 562, 125), "Подарок Сони останется в зале. Первая смена пройдена!", 28, INK)
+		action_button(cx - 317, bottom, 300, "В зал", story.toggle_hall)
+		action_button(cx + 17, bottom, 300, "Заново", confirm_reset, true)
+	else:
+		caption(page, Rect2(cx - 290, cy - 161, 580, 68), "Книги за смену", 31, TEAL, true)
+		for i in Catalog.READERS.size():
+			var person: Dictionary = Catalog.READERS[i]
+			var title: String = Catalog.BOOKS[person.answer].title.replace("\n", " ")
+			caption(page, Rect2(cx - 300, cy - 88 + i * 58, 600, 58), "%s  ·  «%s»" % [person.name, title], 27, INK)
+		caption(page, Rect2(cx - 300, cy + 98, 600, 66), "Покупка  ·  %s за 3 звезды" % item.name.to_lower(), 27, TEAL, true)
+		action_button(cx - 306, bottom, 612, "На следующее утро", story.advance)
+
+func draw_shop(cx: float, cy: float, bottom: float) -> void:
+	for i in Catalog.DECOR.size():
+		var entry: Dictionary = Catalog.DECOR[i]
+		var x := cx - 303 + i * 311
+		var rect := Rect2(x, cy - 169, 295, 270)
+		var active := story.decor == i
+		box(page, rect, TEAL if active else Color("#edd7ad"), 18, HONEY if active else Color("#d2ab75"), 4)
+		picture(illustration(3 + i), Rect2(x + 10, cy - 159, 275, 183))
+		caption(page, Rect2(x, cy + 24, 295, 72), entry.name, 31, PAPER if active else INK, true)
+		touch(page, rect, entry.name, story.preview.bind(i))
+	caption(page, Rect2(cx - 300, cy + 113, 600, 65), "Стоимость  ·  %d звезды" % Story.PRICE, 29, INK, true)
+	if story.decor == -1:
+		caption(page, Rect2(cx - 320, bottom, 640, 96), "Нажмите, чтобы увидеть в зале", 28, PAPER, true)
+		return
+	var title: String = Catalog.DECOR[story.decor].name.to_lower()
+	action_button(cx - 317, bottom, 634, "Купить " + title, story.buy)
+
+func confirm_reset() -> void:
+	confirming_reset = true
+
+func cancel_reset() -> void:
+	confirming_reset = false
+
 func restart() -> void:
+	confirming_reset = false
 	story = Story.new()
 
 func deselect() -> void:
 	story.selected = -1
 
-func recall() -> void:
-	story.speech = Story.REQUEST if story.speech == Story.HINT else Story.HINT
-
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if story.selected >= 0:
+		if confirming_reset:
+			cancel_reset()
+		elif story.stage == Stage.MEMORY:
+			story.toggle_hall()
+			persist()
+		elif story.selected >= 0:
 			deselect()
-			render()
+			persist()
 		else:
 			get_tree().quit()
+		render()
 
 func celebrate() -> void:
 	var reward := star(Vector2(size.x * 0.5, size.y * 0.64), 56)
