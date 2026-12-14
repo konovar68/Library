@@ -2,9 +2,15 @@ extends RefCounted
 
 const Catalog = preload("res://catalog.gd")
 const PRICE := 3
-enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY }
+const DAYS := 7
+enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
 enum Line { REQUEST, HINT, FEEDBACK }
 
+var day := 1
+# Один бит на смену. 0 — левый предмет, 1 — правый.
+var choices := 0
+var music := 1
+var effects := 1
 var stage := Stage.REQUEST
 var visitor := 0
 var line := Line.REQUEST
@@ -13,7 +19,7 @@ var last_try := -1
 var decor := -1
 
 var reader: Dictionary:
-	get: return Catalog.READERS[visitor]
+	get: return Catalog.visit(day, visitor)
 
 var speech: String:
 	get:
@@ -27,7 +33,7 @@ var issued: int:
 	get: return visitor + int(stage != Stage.REQUEST)
 
 var stars: int:
-	get: return issued - (PRICE if stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY] else 0)
+	get: return issued - (PRICE if stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY, Stage.FINAL, Stage.GALLERY] else 0)
 
 func book(index: int) -> Dictionary:
 	return Catalog.BOOKS[reader.options[index]]
@@ -50,8 +56,17 @@ func give() -> void:
 		stage = Stage.THANKS
 
 func advance() -> void:
-	if stage == Stage.HALL:
+	if stage == Stage.HALL and day == DAYS:
+		stage = Stage.FINAL
+	elif stage == Stage.HALL and day == 1:
 		stage = Stage.MORNING
+	elif stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY]:
+		day += 1
+		visitor = 0
+		last_try = -1
+		line = Line.REQUEST
+		stage = Stage.REQUEST
+		decor = -1
 	elif stage == Stage.THANKS:
 		if issued == Catalog.READERS.size():
 			stage = Stage.SHOP
@@ -62,21 +77,32 @@ func advance() -> void:
 			line = Line.REQUEST
 
 func preview(index: int) -> void:
-	if stage == Stage.SHOP and index >= 0 and index < Catalog.DECOR.size():
+	if stage == Stage.SHOP and index >= 0 and index < 2:
 		decor = index
 
 func buy() -> void:
 	if stage == Stage.SHOP and decor >= 0 and stars >= PRICE:
+		choices |= decor << (day - 1)
 		stage = Stage.HALL
 
+func item_index(number: int) -> int:
+	var side := (choices >> (number - 1)) & 1
+	if number == day and stage == Stage.SHOP:
+		side = decor
+	return (number - 1) * 2 + side
+
 func toggle_hall() -> void:
+	if stage == Stage.FINAL:
+		stage = Stage.GALLERY
+	elif stage == Stage.GALLERY:
+		stage = Stage.FINAL
 	if stage == Stage.MORNING:
 		stage = Stage.MEMORY
 	elif stage == Stage.MEMORY:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 1, "visitor": visitor, "stage": stage, "line": line,
+	return {"version": 2, "day": day, "choices": choices, "music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
 		"selected": selected, "last_try": last_try, "decor": decor}
 
 func save(path: String) -> Error:
@@ -93,8 +119,22 @@ func restore(path: String) -> bool:
 	if not FileAccess.file_exists(path) or file.load(path) != OK:
 		return false
 	var data = file.get_value("game", "shift", {})
-	if not data is Dictionary or not valid(data):
+	if not data is Dictionary:
 		return false
+	if data.get("version") == 1:
+		if data.get("stage") not in [Stage.REQUEST, Stage.THANKS, Stage.SHOP, Stage.HALL, Stage.MORNING, Stage.MEMORY]:
+			return false
+		data.version = 2
+		data.day = 1
+		data.choices = int(data.stage >= Stage.HALL and data.get("decor") == 1)
+		data.music = 1
+		data.effects = 1
+	if not valid(data):
+		return false
+	day = data.day
+	choices = data.choices
+	music = data.music
+	effects = data.effects
 	visitor = data.visitor
 	stage = data.stage
 	line = data.line
@@ -107,15 +147,24 @@ func valid(data: Dictionary) -> bool:
 	for field in snapshot():
 		if not data.get(field) is int:
 			return false
-	if data.version != 1 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 2 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.stage not in Stage.values() or data.line not in Line.values():
 		return false
-	if data.decor < -1 or data.decor >= Catalog.DECOR.size():
+	if data.day < 1 or data.day > DAYS or data.music not in [0, 1] or data.effects not in [0, 1]:
 		return false
-	if data.stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY] and data.decor == -1:
+	if data.stage in [Stage.MORNING, Stage.MEMORY] and data.day != 1:
 		return false
-	var person: Dictionary = Catalog.READERS[data.visitor]
+	if data.stage in [Stage.FINAL, Stage.GALLERY] and data.day != DAYS:
+		return false
+	var paid: bool = data.stage in [Stage.HALL, Stage.MORNING, Stage.MEMORY, Stage.FINAL, Stage.GALLERY]
+	if data.decor not in [-1, 0, 1] or data.choices < 0 or data.choices >= (1 << (data.day - 1 + int(paid))):
+		return false
+	if paid and data.decor != (data.choices >> (data.day - 1)):
+		return false
+	if data.stage in [Stage.REQUEST, Stage.THANKS] and data.decor != -1:
+		return false
+	var person := Catalog.visit(data.day, data.visitor)
 	for index in [data.selected, data.last_try]:
 		if index < -1 or index >= person.options.size():
 			return false

@@ -1,6 +1,7 @@
 extends Control
 
 const Catalog = preload("res://catalog.gd")
+const WEEK = preload("res://assets/week.png")
 const SHIFT = preload("res://assets/shift.png")
 const Story = preload("res://story.gd")
 const Stage = Story.Stage
@@ -13,11 +14,15 @@ var story := Story.new()
 var page: Control
 var save_path := "user://shift.cfg"
 var confirming_reset := false
+var settings := false
+var sound := preload("res://sound.gd").new()
 var save_warning := ""
 
 func _ready() -> void:
 	if FileAccess.file_exists(save_path) and not story.restore(save_path):
 		save_warning = "Не удалось прочитать сохранение"
+	add_child(sound)
+	sound.update(story)
 	resized.connect(render)
 	render()
 
@@ -66,6 +71,7 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 	button.pressed.connect(func():
 		var before := story.snapshot()
 		action.call()
+		sound.update(story, before.selected != story.selected or before.effects != story.effects)
 		if before != story.snapshot():
 			persist()
 		render()
@@ -96,8 +102,10 @@ func illustration(index: int) -> Texture2D:
 	if index == 0:
 		return preload("res://assets/sonya.png")
 	var region := AtlasTexture.new()
-	region.atlas = SHIFT
-	var tile := SHIFT.get_size() / 2
+	region.atlas = WEEK if index >= 5 else SHIFT
+	if index >= 5:
+		index -= 4
+	var tile := region.atlas.get_size() / 2
 	var origin := Vector2((index - 1) % 2, floori((index - 1) / 2.0)) * tile
 	region.region = Rect2(origin, tile).grow(-3)
 	region.filter_clip = true
@@ -132,13 +140,21 @@ func render() -> void:
 	var card_h := gap - 76
 
 	box(page, Rect2(0, 0, w, h), Color("#703b27"))
-	var ending := story.stage in [Stage.SHOP, Stage.HALL, Stage.MORNING, Stage.MEMORY]
-	var scene := story.visitor
+	var ending := story.stage not in [Stage.REQUEST, Stage.THANKS]
+	var room := story.stage in [Stage.HALL, Stage.MEMORY, Stage.GALLERY]
+	var furnished := story.decor >= 0 or story.day > 1
+	var scene: int = story.reader.get("portrait", story.visitor)
 	if story.stage == Stage.MORNING:
 		scene = 0
-	elif ending and story.decor >= 0:
-		scene = 3 + story.decor
+	elif story.stage == Stage.FINAL:
+		scene = 8
+	elif room or (story.stage == Stage.SHOP and furnished):
+		scene = 3 + story.item_index(1) % 2
+	if settings and story.day > 1:
+		scene = 3 + story.item_index(1) % 2
 	picture(illustration(scene), Rect2(0, 0, w, desk + 26))
+	if scene in [3, 4]:
+		draw_room(w, desk, story.day if story.decor >= 0 else story.day - 1)
 	for i in ceili((h - desk) / 95):
 		var y := desk + i * 95
 		box(page, Rect2(0, y, w, 92), Color("#914f30") if i % 2 else Color("#84452b"))
@@ -147,15 +163,26 @@ func render() -> void:
 			box(page, Rect2((i * 43 + j * 153) % 700, y + 15 + j * 19, 110 + j * 25, 3), Color("#1805001d"), 2)
 
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
-	box(page, Rect2(26, 42, 168, 66), INK, 33, HONEY, 5)
-	caption(page, Rect2(26, 42, 168, 66), "День 2" if story.stage in [Stage.MORNING, Stage.MEMORY] else "День 1", 31, PAPER, true)
-	box(page, Rect2(w - 148, 42, 122, 66), INK, 33, HONEY, 5)
-	star(Vector2(w - 110, 75), 24)
-	caption(page, Rect2(w - 88, 42, 48, 66), str(story.stars), 33, PAPER, true)
+	if story.stage != Stage.FINAL or settings:
+		var display_day := 2 if story.stage in [Stage.MORNING, Stage.MEMORY] else story.day
+		box(page, Rect2(20, 42, 187, 70), INK, 35, HONEY, 5)
+		caption(page, Rect2(20, 42, 187, 70), "День %d/7" % display_day, 29, PAPER, true)
+		box(page, Rect2(w - 148, 42, 122, 66), INK, 33, HONEY, 5)
+		star(Vector2(w - 110, 75), 24)
+		caption(page, Rect2(w - 88, 42, 48, 66), str(story.stars), 33, PAPER, true)
 
+	if not settings:
+		var menu_top := desk - 118 if story.stage == Stage.FINAL else 128.0
+		box(page, Rect2(26, menu_top, 80, 80), INK, 40, HONEY, 4)
+		for y in [25, 38, 51]:
+			box(page, Rect2(46, menu_top + y, 40, 5), PAPER, 2)
+		touch(page, Rect2(18, menu_top - 8, 96, 96), "Меню", toggle_menu)
 	if not save_warning.is_empty():
 		box(page, Rect2(center - 310, 120, 620, 60), INK, 18)
 		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
+	if settings:
+		draw_menu(center, top, bottom)
+		return
 	if ending:
 		draw_ending(center, top, bottom)
 		return
@@ -225,12 +252,18 @@ func action_button(x: float, y: float, width: float, value: String, action: Call
 	touch(page, rect, value, action)
 
 func draw_ending(cx: float, top: float, bottom: float) -> void:
-	var item: Dictionary = Catalog.DECOR[story.decor] if story.decor >= 0 else {}
+	var item: Dictionary = Catalog.DECOR[story.item_index(story.day)] if story.decor >= 0 else {}
 	var heading := "Смена завершена"
 	var note := "Три читателя нашли свои книги! Выберите один предмет для читального зала."
 	if confirming_reset:
 		heading = "Начать заново?"
-		note = "Смена начнётся с первого читателя. Украшение и подарок Сони будут удалены."
+		note = "Неделя начнётся с первого дня. Все украшения и подарки будут потеряны."
+	elif story.stage == Stage.FINAL:
+		heading = "Вечер чтений"
+		note = "Костя читает, Тимур играет, а на стене плывёт кораблик Сони. Все шесть читателей снова вместе!"
+	elif story.stage == Stage.GALLERY:
+		heading = "Ваш зал"
+		note = "Семь смен, семь покупок и один бумажный кораблик. Спасибо за эту неделю!"
 	elif story.stage in [Stage.HALL, Stage.MEMORY]:
 		heading = "Читальный зал"
 		note = item.note
@@ -249,44 +282,114 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 		picture(preload("res://assets/boat.svg"), Rect2(cx - 132, cy - 66, 264, 132))
 		action_button(cx + 14, bottom, 304, "Отмена", cancel_reset)
 		action_button(cx - 318, bottom, 304, "Заново", restart, true)
+	elif story.stage in [Stage.FINAL, Stage.GALLERY]:
+		if story.stage == Stage.FINAL:
+			caption(page, Rect2(cx - 292, cy - 137, 584, 76), "Неделя завершена", 37, TEAL, true)
+			caption(page, Rect2(cx - 285, cy - 42, 570, 148), "Выдано книг — 21\nУкрашений в зале — 7\nА Рыжик проспал весь концерт.", 29, INK)
+		else:
+			draw_collection(cx, cy, Story.DAYS)
+		var label := "В зал" if story.stage == Stage.FINAL else "На вечер"
+		action_button(cx - 317, bottom, 300, label, story.toggle_hall)
+		action_button(cx + 17, bottom, 300, "Заново", confirm_reset, true)
 	elif story.stage == Stage.SHOP:
 		draw_shop(cx, cy, bottom)
 	elif story.stage == Stage.MEMORY:
 		picture(preload("res://assets/boat.svg"), Rect2(cx - 111, cy - 148, 222, 111))
 		caption(page, Rect2(cx - 300, cy - 12, 600, 112), item.name + " и кораблик Сони", 31, TEAL, true)
 		action_button(cx - 317, bottom, 300, "К Соне", story.toggle_hall)
-		action_button(cx + 17, bottom, 300, "Заново", confirm_reset, true)
+		action_button(cx + 17, bottom, 300, "К стойке", story.advance)
 	elif story.stage == Stage.MORNING:
 		picture(preload("res://assets/boat.svg"), Rect2(cx - 147, cy - 170, 294, 147))
 		caption(page, Rect2(cx - 310, cy - 28, 620, 75), "Бумажный кораблик", 32, TEAL, true)
 		caption(page, Rect2(cx - 281, cy + 47, 562, 125), "Подарок Сони останется в зале. Первая смена пройдена!", 28, INK)
 		action_button(cx - 317, bottom, 300, "В зал", story.toggle_hall)
-		action_button(cx + 17, bottom, 300, "Заново", confirm_reset, true)
+		action_button(cx + 17, bottom, 300, "К стойке", story.advance)
 	else:
 		caption(page, Rect2(cx - 290, cy - 161, 580, 68), "Книги за смену", 31, TEAL, true)
 		for i in Catalog.READERS.size():
-			var person: Dictionary = Catalog.READERS[i]
+			var person := Catalog.visit(story.day, i)
 			var title: String = Catalog.BOOKS[person.answer].title.replace("\n", " ")
 			caption(page, Rect2(cx - 300, cy - 88 + i * 58, 600, 58), "%s  ·  «%s»" % [person.name, title], 27, INK)
 		caption(page, Rect2(cx - 300, cy + 98, 600, 66), "Покупка  ·  %s за 3 звезды" % item.name.to_lower(), 27, TEAL, true)
-		action_button(cx - 306, bottom, 612, "На следующее утро", story.advance)
+		action_button(cx - 306, bottom, 612, "На вечер чтений" if story.day == Story.DAYS else "На следующее утро", story.advance)
 
 func draw_shop(cx: float, cy: float, bottom: float) -> void:
-	for i in Catalog.DECOR.size():
-		var entry: Dictionary = Catalog.DECOR[i]
+	for i in 2:
+		var entry: Dictionary = Catalog.DECOR[(story.day - 1) * 2 + i]
 		var x := cx - 303 + i * 311
 		var rect := Rect2(x, cy - 169, 295, 270)
 		var active := story.decor == i
 		box(page, rect, TEAL if active else Color("#edd7ad"), 18, HONEY if active else Color("#d2ab75"), 4)
-		picture(illustration(3 + i), Rect2(x + 10, cy - 159, 275, 183))
+		if story.day == 1:
+			picture(illustration(3 + i), Rect2(x + 10, cy - 159, 275, 183))
+		else:
+			box(page, Rect2(x + 10, cy - 159, 275, 183), Color("#5d3525"), 12)
+			var art := Rect2(x + 72, cy - 155, 150, 170)
+			ornament(entry.image, art)
 		caption(page, Rect2(x, cy + 24, 295, 72), entry.name, 31, PAPER if active else INK, true)
 		touch(page, rect, entry.name, story.preview.bind(i))
 	caption(page, Rect2(cx - 300, cy + 113, 600, 65), "Стоимость  ·  %d звезды" % Story.PRICE, 29, INK, true)
 	if story.decor == -1:
 		caption(page, Rect2(cx - 320, bottom, 640, 96), "Нажмите, чтобы увидеть в зале", 28, PAPER, true)
 		return
-	var title: String = Catalog.DECOR[story.decor].name.to_lower()
-	action_button(cx - 317, bottom, 634, "Купить " + title, story.buy)
+	var title: String = Catalog.DECOR[story.item_index(story.day)].name
+	action_button(cx - 317, bottom, 634, "Купить · " + title, story.buy)
+
+func ornament(texture: Texture2D, rect: Rect2) -> void:
+	var image := TextureRect.new()
+	image.texture = texture
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_SCALE
+	image.position = rect.position
+	image.size = rect.size
+	image.mouse_filter = MOUSE_FILTER_IGNORE
+	page.add_child(image)
+
+func draw_room(w: float, desk: float, count: int) -> void:
+	var base := desk * 0.94
+	var width := minf(w, 720)
+	var slots := [
+		Rect2(0.06, 0.65, 0.19, 0.36), Rect2(0.77, 0.29, 0.17, 0.29),
+		Rect2(0, 0, 1, 0.70), Rect2(0.16, 0.25, 0.15, 0.37),
+		Rect2(0.77, 0.68, 0.19, 0.32), Rect2(0.26, 0.88, 0.48, 0.22),
+	]
+	for number in range(2, count + 1):
+		var slot: Rect2 = slots[number - 2]
+		var scale_to := Vector2(width, base)
+		var rect := Rect2(slot.position * scale_to + Vector2((w - width) / 2, 0), slot.size * scale_to)
+		if number == 5:
+			box(page, Rect2(rect.get_center().x - 1, 0, 2, rect.position.y + 2), Color("#e0ae61"))
+		ornament(Catalog.DECOR[story.item_index(number)].image, rect)
+
+func draw_collection(cx: float, cy: float, count: int) -> void:
+	var items := PackedStringArray()
+	for number in range(1, count + 1):
+		items.append(Catalog.DECOR[story.item_index(number)].name)
+	caption(page, Rect2(cx - 287, cy - 156, 574, 70), "Читальный зал", 32, TEAL, true)
+	var summary := "  ·  ".join(items) if count else "После смены выберите первое украшение за три звезды."
+	caption(page, Rect2(cx - 270, cy - 80, 540, 173), summary, 28, INK)
+	if count > 0 and (story.day > 1 or story.stage in [Stage.MORNING, Stage.MEMORY]):
+		picture(preload("res://assets/boat.svg"), Rect2(cx - 58, cy + 89, 116, 58))
+
+func draw_menu(cx: float, top: float, bottom: float) -> void:
+	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
+	caption(page, Rect2(cx - 295, top + 18, 590, 75), "Настройки звука", 36, INK, true)
+	for i in 2:
+		var enabled := story.music if i == 0 else story.effects
+		var text := ("Музыка" if i == 0 else "Страницы") + (" · вкл" if enabled else " · выкл")
+		action_button(cx - 285, top + 105 + i * 112, 570, text, toggle_sound.bind(i), not enabled)
+	var owned := story.day - 1 + int(story.stage not in [Stage.REQUEST, Stage.THANKS, Stage.SHOP])
+	draw_collection(cx, (top + 321 + bottom - 38) / 2, owned)
+	action_button(cx - 285, bottom, 570, "Продолжить", toggle_menu)
+
+func toggle_menu() -> void:
+	settings = not settings
+
+func toggle_sound(index: int) -> void:
+	if index == 0:
+		story.music = 1 - story.music
+	else:
+		story.effects = 1 - story.effects
 
 func confirm_reset() -> void:
 	confirming_reset = true
@@ -296,20 +399,26 @@ func cancel_reset() -> void:
 
 func restart() -> void:
 	confirming_reset = false
+	var previous := story
 	story = Story.new()
+	story.music = previous.music
+	story.effects = previous.effects
 
 func deselect() -> void:
 	story.selected = -1
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if confirming_reset:
+		if settings:
+			toggle_menu()
+		elif confirming_reset:
 			cancel_reset()
-		elif story.stage == Stage.MEMORY:
+		elif story.stage in [Stage.MEMORY, Stage.GALLERY]:
 			story.toggle_hall()
 			persist()
 		elif story.selected >= 0:
 			deselect()
+			sound.update(story, true)
 			persist()
 		else:
 			get_tree().quit()
