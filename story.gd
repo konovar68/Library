@@ -1,11 +1,14 @@
 extends RefCounted
 
 const Catalog = preload("res://catalog.gd")
+const Schedule = preload("res://schedule.gd")
 const PRICE := 3
-const DAYS := 7
+const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
+enum Mood { HAPPY, SURPRISED, DISAPPOINTED }
 enum Line { REQUEST, HINT, FEEDBACK }
 
+var order := Schedule.generate()
 var day := 1
 # Один бит на смену. 0 — левый предмет, 1 — правый.
 var choices := 0
@@ -19,7 +22,16 @@ var last_try := -1
 var decor := -1
 
 var reader: Dictionary:
-	get: return Catalog.visit(day, visitor)
+	get: return visit(visitor)
+
+func visit(index: int) -> Dictionary:
+	return Schedule.person(order[(day - 1) * Schedule.PER_DAY + index])
+
+var mood: Mood:
+	get:
+		if stage != Stage.REQUEST or line != Line.FEEDBACK or selected >= 0:
+			return Mood.HAPPY
+		return Mood.SURPRISED if reader.options[last_try] == reader.surprise else Mood.DISAPPOINTED
 
 var speech: String:
 	get:
@@ -102,7 +114,8 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 2, "day": day, "choices": choices, "music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
+	return {"version": 3, "order": order, "day": day, "choices": choices,
+		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
 		"selected": selected, "last_try": last_try, "decor": decor}
 
 func save(path: String) -> Error:
@@ -129,8 +142,14 @@ func restore(path: String) -> bool:
 		data.choices = int(data.stage >= Stage.HALL and data.get("decor") == 1)
 		data.music = 1
 		data.effects = 1
+	if data.get("version") == 2:
+		if not data.get("day") is int or data.day < 1 or data.day > DAYS:
+			return false
+		data.order = Schedule.generate(data.day)
+		data.version = 3
 	if not valid(data):
 		return false
+	order = data.order
 	day = data.day
 	choices = data.choices
 	music = data.music
@@ -144,10 +163,12 @@ func restore(path: String) -> bool:
 	return true
 
 func valid(data: Dictionary) -> bool:
+	if not data.get("order") is PackedInt32Array or not Schedule.valid(data.order):
+		return false
 	for field in snapshot():
-		if not data.get(field) is int:
+		if field != "order" and not data.get(field) is int:
 			return false
-	if data.version != 2 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 3 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.stage not in Stage.values() or data.line not in Line.values():
 		return false
@@ -164,7 +185,7 @@ func valid(data: Dictionary) -> bool:
 		return false
 	if data.stage in [Stage.REQUEST, Stage.THANKS] and data.decor != -1:
 		return false
-	var person := Catalog.visit(data.day, data.visitor)
+	var person := Schedule.person(data.order[(data.day - 1) * Schedule.PER_DAY + data.visitor])
 	for index in [data.selected, data.last_try]:
 		if index < -1 or index >= person.options.size():
 			return false

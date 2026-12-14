@@ -3,6 +3,7 @@ extends SceneTree
 const Story = preload("res://story.gd")
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
+const Schedule = Story.Schedule
 var save_path := "user://test-shift-%d.cfg" % OS.get_process_id()
 var game
 var checks := 0
@@ -72,6 +73,53 @@ func check_legacy() -> void:
 			check(previous.day == 2 and previous.stars == 0, "continue after old ending")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
+func check_schedule() -> void:
+	var first_days := {}
+	for attempt in 100:
+		var order := Schedule.generate()
+		check(Schedule.valid(order), "valid week")
+		first_days[str(order.slice(0, 3))] = true
+		var previous := {}
+		for day in 7:
+			var visitors := []
+			for pos in 3:
+				var id := order[day * 3 + pos]
+				var name: String = Schedule.person(id).name
+				check(id > previous.get(name, -1), "chronology")
+				check(name not in visitors, "no repeat within a day")
+				visitors.append(name)
+				previous[name] = id
+			if day == 0:
+				check("Соня" in visitors, "gift prerequisite")
+	check(first_days.size() > 6, "different groups, not just reordering day one")
+	var broken := Schedule.generate()
+	broken[0] = broken[1]
+	check(not Schedule.valid(broken), "invalid schedule")
+	for day in range(1, 8):
+		var data := Story.new().snapshot()
+		data.erase("order")
+		data.version = 2
+		data.day = day
+		data.visitor = 1
+		data.selected = 2
+		var file := ConfigFile.new()
+		file.set_value("game", "shift", data)
+		file.save(save_path)
+		var loaded := Story.new()
+		check(loaded.restore(save_path), "load 0.3.0")
+		check(loaded.selected == 2 and loaded.visitor == 1, "preserve old selection")
+		for i in 3:
+			check(loaded.visit(i) == Schedule.person((day - 1) * 3 + i), "preserve shift")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
+func check_reset() -> void:
+	var data = game.story.snapshot()
+	check(Schedule.valid(data.order), "new schedule")
+	data.erase("order")
+	var expected := Story.new().snapshot()
+	expected.erase("order")
+	check(data == expected, "initial state")
+
 func check_paths() -> void:
 	for mask in 128:
 		var s := Story.new()
@@ -89,8 +137,10 @@ func check_paths() -> void:
 
 func run() -> void:
 	check_legacy()
+	check_schedule()
 	check_paths()
 	launch()
+	reload_game()
 	check(game.sound.music.playing and game.sound.music.stream.loop, "loop music")
 	press("Меню")
 	press("Музыка · вкл")
@@ -105,9 +155,10 @@ func run() -> void:
 	for day in range(1, 8):
 		check(game.story.day == day, "next day")
 		for i in 3:
-			var person := Catalog.visit(day, i)
+			var person: Dictionary = game.story.visit(i)
 			check(game.story.visitor == i and game.story.stars == i, "next reader")
 			check(person.options.count(person.answer) == 1, "unique answer")
+			check(person.surprise in person.options and person.surprise != person.answer, "reaction mapping")
 			var id := "%d_%d" % [day, i]
 			await capture("Visit" + id)
 			press(person.question)
@@ -120,7 +171,7 @@ func run() -> void:
 					continue
 				var title: String = game.story.book(index).title
 				press(title)
-				check(game.story.selected == index, "selection")
+				check(game.story.selected == index and game.story.mood == Story.Mood.HAPPY, "selection")
 				await capture("Book" + id + str(index))
 				press("Назад")
 				check(game.story.selected == -1, "back")
@@ -128,11 +179,17 @@ func run() -> void:
 				press("Выдать книгу")
 				check(game.story.speech == person.replies[index], "feedback")
 				check(game.story.stars == i, "no penalty")
-				await capture("Retry" + id + str(index))
+				var expected := Story.Mood.SURPRISED if person.options[index] == person.surprise else Story.Mood.DISAPPOINTED
+				check(game.story.mood == expected, "wrong book emotion")
+				if day == 1:
+					reload_game()
+					check(game.story.mood == expected, "restored emotion")
+				await capture("Retry%d_%d" % [person.portrait, expected])
 			press(Catalog.BOOKS[person.answer].title)
 			reload_game()
 			await capture("Choice" + id)
 			press("Выдать книгу")
+			check(game.story.mood == Story.Mood.HAPPY, "happy again")
 			check(game.story.stage == Stage.THANKS and game.story.stars == i + 1, "award")
 			game.story.give()
 			game.story.choose(0)
@@ -141,6 +198,17 @@ func run() -> void:
 			reload_game()
 			await capture("Thanks" + id)
 			press("Итоги смены" if i == 2 else "Следующий читатель")
+			if i < 2:
+				check(not game.arrival.is_stopped() and game.arrival.wait_time >= 1.6 and game.arrival.wait_time <= 3.8, "arrival delay")
+				if day == 1 and i == 0:
+					await capture("Pause")
+					await game.arrival.timeout
+					await process_frame
+				else:
+					press("Пропустить паузу")
+				check(game.arrival.is_stopped() and game.page.has_node("Speech"), "arrival")
+			else:
+				check(game.arrival.is_stopped(), "no wait for shop")
 			reload_game()
 		game.story.buy()
 		check(game.story.stage == Stage.SHOP and game.story.stars == 3, "no payment before choice")
@@ -182,14 +250,15 @@ func run() -> void:
 	press("Заново")
 	press("Заново")
 	reload_game()
-	check(game.story.snapshot() == Story.new().snapshot(), "restart")
+	check_reset()
 	var invalid = game.story.snapshot()
 	invalid.visitor = 10
 	var bad_file := ConfigFile.new()
 	bad_file.set_value("game", "shift", invalid)
 	bad_file.save(save_path)
 	launch()
-	check(game.story.snapshot() == Story.new().snapshot() and not game.save_warning.is_empty(), "invalid save")
+	check_reset()
+	check(not game.save_warning.is_empty(), "invalid save")
 	game.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	await create_timer(0.35).timeout

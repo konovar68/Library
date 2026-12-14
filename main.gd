@@ -17,10 +17,24 @@ var confirming_reset := false
 var settings := false
 var sound := preload("res://sound.gd").new()
 var save_warning := ""
+var arrival := Timer.new()
+var quiet_line := ""
+const PAUSES := [
+	"Рыжик приоткрыл один глаз. Кажется, он услышал чьи-то шаги.",
+	"За окном шуршат листья. На стойку ложится полоска солнечного света.",
+	"Где-то между полками скрипнула половица. Кто же заглянет к нам?",
+	"Рыжик прислушивается. У двери тихонько звякнул колокольчик.",
+]
 
 func _ready() -> void:
 	if FileAccess.file_exists(save_path) and not story.restore(save_path):
 		save_warning = "Не удалось прочитать сохранение"
+	else:
+		# Запомним порядок до первого нажатия, в том числе при переносе старой игры.
+		persist()
+	add_child(arrival)
+	arrival.one_shot = true
+	arrival.timeout.connect(render)
 	add_child(sound)
 	sound.update(story)
 	resized.connect(render)
@@ -111,6 +125,20 @@ func illustration(index: int) -> Texture2D:
 	region.filter_clip = true
 	return region
 
+func reaction(portrait: int) -> AtlasTexture:
+	var texture := AtlasTexture.new()
+	if story.mood == Story.Mood.SURPRISED:
+		texture.atlas = preload("res://assets/surprised.png")
+	else:
+		texture.atlas = preload("res://assets/disappointed.png")
+	# В основных иллюстрациях слоты 3 и 4 заняты интерьером.
+	var slot := portrait if portrait < 3 else portrait - 2
+	var tile := texture.atlas.get_size() / Vector2(2, 3)
+	var origin := Vector2(slot % 2, floori(slot / 2.0)) * tile
+	texture.region = Rect2(origin, tile).grow(-3)
+	texture.filter_clip = true
+	return texture
+
 func picture(texture: Texture2D, rect: Rect2) -> void:
 	var image := TextureRect.new()
 	image.texture = texture
@@ -143,7 +171,7 @@ func render() -> void:
 	var ending := story.stage not in [Stage.REQUEST, Stage.THANKS]
 	var room := story.stage in [Stage.HALL, Stage.MEMORY, Stage.GALLERY]
 	var furnished := story.decor >= 0 or story.day > 1
-	var scene: int = story.reader.get("portrait", story.visitor)
+	var scene: int = story.reader.portrait
 	if story.stage == Stage.MORNING:
 		scene = 0
 	elif story.stage == Stage.FINAL:
@@ -152,7 +180,13 @@ func render() -> void:
 		scene = 3 + story.item_index(1) % 2
 	if settings and story.day > 1:
 		scene = 3 + story.item_index(1) % 2
-	picture(illustration(scene), Rect2(0, 0, w, desk + 26))
+	var art := illustration(scene)
+	if not settings:
+		if not arrival.is_stopped():
+			art = preload("res://assets/quiet.png")
+		elif story.mood != Story.Mood.HAPPY:
+			art = reaction(scene)
+	picture(art, Rect2(0, 0, w, desk + 26))
 	if scene in [3, 4]:
 		draw_room(w, desk, story.day if story.decor >= 0 else story.day - 1)
 	for i in ceili((h - desk) / 95):
@@ -183,6 +217,9 @@ func render() -> void:
 	if settings:
 		draw_menu(center, top, bottom)
 		return
+	if not arrival.is_stopped():
+		draw_pause(center, top, bottom)
+		return
 	if ending:
 		draw_ending(center, top, bottom)
 		return
@@ -205,6 +242,8 @@ func render() -> void:
 	var prompt := "Читатель %d из %d  ·  Выберите книгу" % [story.visitor + 1, Catalog.READERS.size()]
 	if reading:
 		prompt = "Выдать или выбрать другую?"
+	elif story.mood != Story.Mood.HAPPY:
+		prompt = "Попробуйте другую книгу"
 	elif story.stage == Stage.THANKS:
 		prompt = "Книга выдана  ·  +1 звезда"
 	var instruction := caption(page, Rect2(0, top + card_h, w, 68), prompt, 27, PAPER, true)
@@ -220,13 +259,31 @@ func render() -> void:
 
 	if story.stage == Stage.THANKS:
 		var next := "Итоги смены" if story.issued == Catalog.READERS.size() else "Следующий читатель"
-		action_button(center - 304, bottom, 608, next, story.advance)
+		action_button(center - 304, bottom, 608, next, finish_visit)
 	elif reading:
 		action_button(center - 320, bottom, 220, "Назад", deselect, true)
 		action_button(center - 78, bottom, 398, "Выдать книгу", story.give)
 	else:
 		var question: String = "Вспомнить просьбу" if story.line == Story.Line.HINT else story.reader.question
 		action_button(center - 318, bottom, 636, question, story.ask)
+
+func finish_visit() -> void:
+	story.advance()
+	if story.stage == Stage.REQUEST:
+		quiet_line = PAUSES.pick_random()
+		arrival.start(randf_range(1.6, 3.8))
+
+func draw_pause(cx: float, top: float, bottom: float) -> void:
+	var cy := (top + bottom) / 2
+	box(page, Rect2(cx - 329, top, 658, bottom - top - 40), PAPER, 32, HONEY, 8)
+	caption(page, Rect2(cx - 290, cy - 216, 580, 76), "Минута тишины", 38, TEAL, true)
+	caption(page, Rect2(cx - 273, cy - 126, 546, 156), quiet_line, 30, INK)
+	caption(page, Rect2(cx - 280, cy + 61, 560, 66), "Выдано книг за смену · %d из 3" % story.issued, 27, INK, true)
+	box(page, Rect2(cx - 199, cy + 169, 398, 12), Color("#e6cca2"), 6)
+	var bar := box(page, Rect2(cx - 199, cy + 169, 398, 12), TEAL, 6)
+	bar.scale.x = 1.0 - arrival.time_left / arrival.wait_time
+	bar.create_tween().tween_property(bar, "scale:x", 1.0, arrival.time_left)
+	action_button(cx - 290, bottom, 580, "Пропустить паузу", arrival.stop, true)
 
 func draw_book(index: int, pos: Vector2, chosen: bool) -> void:
 	var book: Dictionary = story.book(index)
@@ -307,7 +364,7 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 	else:
 		caption(page, Rect2(cx - 290, cy - 161, 580, 68), "Книги за смену", 31, TEAL, true)
 		for i in Catalog.READERS.size():
-			var person := Catalog.visit(story.day, i)
+			var person := story.visit(i)
 			var title: String = Catalog.BOOKS[person.answer].title.replace("\n", " ")
 			caption(page, Rect2(cx - 300, cy - 88 + i * 58, 600, 58), "%s  ·  «%s»" % [person.name, title], 27, INK)
 		caption(page, Rect2(cx - 300, cy + 98, 600, 66), "Покупка  ·  %s за 3 звезды" % item.name.to_lower(), 27, TEAL, true)
