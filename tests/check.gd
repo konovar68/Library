@@ -4,6 +4,7 @@ const Story = preload("res://story.gd")
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
+const Ginger = preload("res://ginger.gd")
 const Schedule = Story.Schedule
 var save_path := "user://test-shift-%d.cfg" % OS.get_process_id()
 var game
@@ -130,6 +131,7 @@ func check_paths() -> void:
 				s.choose(s.reader.options.find(s.reader.answer))
 				s.give()
 				s.advance()
+				s.skip_search()
 			s.preview((mask >> (day - 1)) & 1)
 			s.buy()
 			s.advance()
@@ -150,9 +152,77 @@ func check_later_schedules() -> void:
 					check(Catalog.BOOKS.has(book), "existing guest book")
 				check(not person.replies[person.options.find(person.answer)].ends_with(person.hint), "positive reply")
 
+func check_cat_save() -> void:
+	var s := Story.new()
+	s.stage = Stage.FINAL
+	s.next_week()
+	s.album = 5
+	s.track = 1
+	s.choices = 73
+	var data := s.snapshot()
+	data.version = 4
+	data.erase("bookmarks")
+	data.erase("hiding_place")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", data)
+	cfg.save(save_path)
+	var restored := Story.new()
+	check(restored.restore(save_path) and restored.snapshot() == s.snapshot(), "0.5.0 night save")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	for key in ["bookmarks", "hiding_place"]:
+		data = s.snapshot()
+		data[key] = 9
+		check(not restored.valid(data), "invalid " + key)
+	for place in 3:
+		s.hiding_place = place
+		check(not s.valid(s.snapshot()), "no pause before first reader")
+		s.choose(1)
+		s.ask()
+		check(s.selected == -1 and s.line == Story.Line.REQUEST, "search blocks reader")
+		check(not s.search((place + 1) % 3), "wrong shelf")
+		check(s.search(place) and not s.search(place), "only one reward")
+
+func check_search(day: int) -> void:
+	var place: int = game.story.hiding_place
+	var before: int = game.story.bookmarks
+	var stars: int = game.story.stars
+	check(game.arrival.is_stopped() and before == day - 1, "one untimed search per day")
+	reload_game()
+	await capture("Search%d" % place)
+	press(Ginger.PLACES[(place + 1) % 3])
+	check(game.story.bookmarks == before and game.story.hiding_place == place, "retry")
+	await capture("Clue%d" % place)
+	press("Меню")
+	press("Тайник Рыжика · %d/7" % before)
+	press("Погладить Рыжика")
+	check(game.habit == 0 and game.sound.purr.playing, "purr")
+	await capture("Stash%d" % before)
+	press("К меню")
+	press("Продолжить")
+	press(Ginger.PLACES[place])
+	check(game.story.bookmarks == day and game.story.stars == stars and game.found == day - 1, "found")
+	await capture("Bookmark%d" % day)
+	if day == 7:
+		press("Открыть подарок")
+		await capture("GiftCat")
+		check(game.found == 7, "bonus")
+	press("К читателю")
+	reload_game()
+	check(game.story.bookmarks == day and game.story.hiding_place == -1, "found persists")
+	if day == 7:
+		press("Меню")
+		press("Тайник Рыжика · 7/7")
+		await capture("Stash7")
+		for entry in Ginger.FINDS:
+			press(entry[0])
+			check(game.bookmark_index == Ginger.FINDS.find(entry), "album details")
+			press("К закладкам")
+		press("К меню")
+		press("Продолжить")
+
 func check_nights() -> void:
 	var old = game.story.snapshot()
-	for key in ["week", "track", "album"]:
+	for key in ["week", "track", "album", "bookmarks", "hiding_place"]:
 		old.erase(key)
 	old.version = 3
 	var file := ConfigFile.new()
@@ -209,7 +279,14 @@ func check_nights() -> void:
 						await capture("Gift" + id)
 				press("Итоги смены" if i == 2 else "Следующий читатель")
 				if i < 2:
-					press("Пропустить паузу")
+					if game.story.hiding_place >= 0 and week >= 3:
+						check(game.story.bookmarks == day - 1, "skipped searches return")
+						press(Ginger.PLACES[game.story.hiding_place])
+						if day == 7:
+							press("Открыть подарок")
+						press("К читателю")
+					else:
+						press("Пропустить паузу")
 			check(night_count == 1, "one magical visitor per day")
 			var side: int = (day + week) % 2
 			var item: String = Catalog.DECOR[2 * (day - 1) + side].name
@@ -219,6 +296,7 @@ func check_nights() -> void:
 			reload_game()
 			check(game.story.item_index(day) == (day - 1) * 2 + side, "room change")
 			press("На ночную встречу" if day == 7 else "На следующее утро")
+		check(game.story.bookmarks == (0 if week == 2 else 7), "skip, recover and retain")
 		check(game.story.stage == Stage.FINAL and game.story.portrait_count() == 7, "night finale")
 		await capture("NightFinal%d" % week)
 		press("Меню")
@@ -242,17 +320,22 @@ func run() -> void:
 	check_legacy()
 	check_schedule()
 	check_paths()
+	check_cat_save()
 	launch()
 	reload_game()
 	check(game.sound.music.playing and game.sound.music.stream.loop, "loop music")
 	press("Меню")
 	press("Музыка · вкл")
-	press("Страницы · вкл")
+	press("Звуки · вкл")
 	reload_game()
 	check(not game.sound.music.playing and not game.story.effects, "saved sound settings")
 	press("Меню")
 	press("Музыка · выкл")
-	press("Страницы · выкл")
+	press("Тайник Рыжика · 0/7")
+	press("Погладить Рыжика")
+	check(not game.sound.purr.playing, "muted cat")
+	press("К меню")
+	press("Звуки · выкл")
 	press("Продолжить")
 	check(game.sound.music.playing and game.sound.pages.playing, "sound preview")
 	for day in range(1, 8):
@@ -301,9 +384,11 @@ func run() -> void:
 			reload_game()
 			await capture("Thanks" + id)
 			press("Итоги смены" if i == 2 else "Следующий читатель")
-			if i < 2:
+			if game.story.hiding_place >= 0:
+				await check_search(day)
+			elif i < 2:
 				check(not game.arrival.is_stopped() and game.arrival.wait_time >= 1.6 and game.arrival.wait_time <= 3.8, "arrival delay")
-				if day == 1 and i == 0:
+				if day == 1:
 					await capture("Pause")
 					await game.arrival.timeout
 					await process_frame

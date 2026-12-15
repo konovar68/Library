@@ -6,6 +6,12 @@ const SHIFT = preload("res://assets/shift.png")
 const Story = preload("res://story.gd")
 const Stage = Story.Stage
 const Night = Story.Night
+const Ginger = preload("res://ginger.gd")
+var hideout := false
+var bookmark_index := -1
+var found := -1
+var misses := []
+var habit := -1
 const VIOLET := Color("#48396a")
 const NIGHT_LIBRARY := 16
 const NIGHT_FINALE := 17
@@ -162,6 +168,8 @@ func reaction(portrait: int) -> AtlasTexture:
 func picture(texture: Texture2D, rect: Rect2) -> void:
 	var image := TextureRect.new()
 	image.texture = texture
+	if texture is AtlasTexture:
+		image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	image.position = rect.position
@@ -208,8 +216,11 @@ func render() -> void:
 			art = illustration(NIGHT_LIBRARY) if story.week > 1 else preload("res://assets/quiet.png")
 		elif story.mood != Story.Mood.HAPPY:
 			art = reaction(scene)
+	var cat_scene := hideout or (not settings and (story.hiding_place >= 0 or found >= 0))
+	if cat_scene:
+		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	picture(art, Rect2(0, 0, w, desk + 26))
-	if scene in [3, 4]:
+	if not cat_scene and scene in [3, 4]:
 		draw_room(w, desk, Story.DAYS if story.week > 1 else (story.day if story.decor >= 0 else story.day - 1))
 	for i in ceili((h - desk) / 95):
 		var y := desk + i * 95
@@ -219,7 +230,7 @@ func render() -> void:
 			box(page, Rect2((i * 43 + j * 153) % 700, y + 15 + j * 19, 110 + j * 25, 3), Color("#1805001d"), 2)
 
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
-	if not album_open and (story.stage != Stage.FINAL or settings):
+	if not album_open and not cat_scene and (story.stage != Stage.FINAL or settings):
 		var display_day := 2 if story.stage in [Stage.MORNING, Stage.MEMORY] else story.day
 		if story.week > 1:
 			box(page, Rect2(20, 93, 187, 48), VIOLET, 21, HONEY)
@@ -231,7 +242,11 @@ func render() -> void:
 		caption(page, Rect2(w - 88, 42, 48, 66), str(story.stars), 33, PAPER, true)
 
 	if not settings:
-		var menu_top := desk - 118 if story.stage == Stage.FINAL else (148.0 if story.week > 1 else 128.0)
+		var menu_top := 148.0 if story.week > 1 else 128.0
+		if cat_scene:
+			menu_top = 44.0
+		elif story.stage == Stage.FINAL:
+			menu_top = desk - 118
 		box(page, Rect2(26, menu_top, 80, 80), INK, 40, HONEY, 4)
 		for y in [25, 38, 51]:
 			box(page, Rect2(46, menu_top + y, 40, 5), PAPER, 2)
@@ -239,6 +254,9 @@ func render() -> void:
 	if not save_warning.is_empty():
 		box(page, Rect2(center - 310, 120, 620, 60), INK, 18)
 		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
+	if cat_scene:
+		draw_cat(center, top, bottom)
+		return
 	if album_open:
 		draw_album(center, top, bottom)
 		return
@@ -303,7 +321,8 @@ func render() -> void:
 
 func finish_visit() -> void:
 	story.advance()
-	if story.stage == Stage.REQUEST:
+	misses.clear()
+	if story.stage == Stage.REQUEST and story.hiding_place < 0:
 		quiet_line = PAUSES.pick_random()
 		arrival.start(randf_range(1.6, 3.8))
 
@@ -351,7 +370,7 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 		note = "Сохраните прежний предмет или замените его. Три звезды пойдут на уход за залом."
 	if confirming_reset:
 		heading = "Начать заново?"
-		note = "Начать с первой недели? Альбом, украшения и подарки будут потеряны."
+		note = "Начать с первой недели? Альбом, закладки и украшения будут потеряны."
 	elif story.stage == Stage.FINAL:
 		heading = "Вечер чтений"
 		note = "Костя читает, Тимур играет, а на стене плывёт кораблик Сони. Все шесть читателей снова вместе!"
@@ -446,6 +465,8 @@ func draw_shop(cx: float, cy: float, bottom: float) -> void:
 func ornament(texture: Texture2D, rect: Rect2) -> void:
 	var image := TextureRect.new()
 	image.texture = texture
+	if texture is AtlasTexture:
+		image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_SCALE
 	image.position = rect.position
@@ -490,10 +511,11 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 	caption(page, Rect2(cx - 295, y - 25, 590, 75), "Между полок", 36, INK, true)
 	for i in 2:
 		var enabled := story.music if i == 0 else story.effects
-		var text := ("Музыка" if i == 0 else "Страницы") + (" · вкл" if enabled else " · выкл")
-		action_button(cx - 285, y + 61 + i * 108, 570, text, toggle_sound.bind(i), not enabled)
-	action_button(cx - 285, y + 277, 570, "Мелодия · " + sound.TITLES[story.track], change_track, true)
-	action_button(cx - 285, y + 385, 570, "Читальный зал", show_collection)
+		var text := ("Музыка" if i == 0 else "Звуки") + (" · вкл" if enabled else " · выкл")
+		action_button(cx - 300 + i * 308, y + 61, 292, text, toggle_sound.bind(i), not enabled)
+	action_button(cx - 285, y + 169, 570, "Мелодия · " + sound.TITLES[story.track], change_track, true)
+	action_button(cx - 285, y + 277, 570, "Читальный зал", show_collection)
+	action_button(cx - 285, y + 385, 570, "Тайник Рыжика · %d/7" % story.bookmarks, open_hideout)
 	action_button(cx - 285, y + 493, 570, "Альбом гостей · %d/7" % story.portrait_count(), open_album)
 	action_button(cx - 285, bottom, 570, "Продолжить", toggle_menu)
 
@@ -540,6 +562,9 @@ func show_collection() -> void:
 	collection_open = true
 
 func close_panel() -> void:
+	hideout = false
+	bookmark_index = -1
+	habit = -1
 	album_open = false
 	collection_open = false
 	album_index = -1
@@ -576,12 +601,21 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if album_index >= 0:
+		if bookmark_index >= 0:
+			open_hideout()
+		elif hideout:
+			close_panel()
+		elif album_index >= 0:
 			open_album()
 		elif album_open or collection_open:
 			close_panel()
 		elif settings:
 			toggle_menu()
+		elif found >= 0:
+			take_bookmark()
+		elif story.hiding_place >= 0:
+			story.skip_search()
+			persist()
 		elif confirming_reset:
 			cancel_reset()
 		elif story.stage in [Stage.MEMORY, Stage.GALLERY]:
@@ -602,3 +636,80 @@ func celebrate() -> void:
 	tween.tween_property(reward, "rotation", TAU, 0.75)
 	tween.tween_property(reward, "scale", Vector2.ONE * 0.43, 0.75)
 	tween.chain().tween_callback(reward.queue_free)
+
+func check_shelf(place: int) -> void:
+	if story.search(place):
+		found = story.bookmarks - 1
+		if story.effects:
+			sound.pet()
+	elif place not in misses:
+		misses.append(place)
+
+func take_bookmark() -> void:
+	if found == Story.BOOKMARKS - 1:
+		found = Story.BOOKMARKS
+	else:
+		found = -1
+
+func open_hideout(index := -1) -> void:
+	hideout = true
+	bookmark_index = index
+
+func pet_cat() -> void:
+	habit = (habit + 1) % Ginger.HABITS.size()
+	if story.effects:
+		sound.pet()
+
+func draw_cat(cx: float, top: float, bottom: float) -> void:
+	var cy := (top + bottom) / 2 - 20
+	var index := bookmark_index if hideout else found
+	var title := "Тайник Рыжика"
+	if index >= 0:
+		title = "Подарок Рыжика" if index == Story.BOOKMARKS else "Закладка %d из 7" % (index + 1)
+	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
+	box(page, Rect2(cx - 224, top - 34, 448, 70), VIOLET, 34, HONEY, 4)
+	caption(page, Rect2(cx - 224, top - 34, 448, 70), title, 33, PAPER, true)
+	if index >= 0:
+		var entry: Array = Ginger.FINDS[index]
+		box(page, Rect2(cx - 300, cy - 221, 238, 470), INK, 10, HONEY, 6)
+		picture(Ginger.bookmark(index), Rect2(cx - 295, cy - 216, 228, 460))
+		caption(page, Rect2(cx - 45, cy - 210, 355, 110), entry[0], 33, TEAL, true)
+		caption(page, Rect2(cx - 34, cy - 95, 331, 338), entry[1], 28, INK)
+		if hideout:
+			action_button(cx - 285, bottom, 570, "К закладкам", open_hideout)
+		else:
+			var next := "Открыть подарок" if index == Story.BOOKMARKS - 1 else "К читателю"
+			action_button(cx - 285, bottom, 570, next, take_bookmark)
+	elif hideout:
+		draw_bookmarks(cx, cy, top)
+		action_button(cx - 285, bottom, 570, "К меню", close_panel)
+	else:
+		var clue := "Куда смотрит Рыжик? Коснитесь книг на полке и найдите закладку."
+		if not misses.is_empty():
+			clue = Ginger.HINTS[story.hiding_place]
+		caption(page, Rect2(cx - 293, cy - 239, 586, 130), clue, 30, INK)
+		Ginger.draw_shelf(self, cx, cy - 77, misses)
+		action_button(cx - 290, bottom, 580, "Пропустить паузу", story.skip_search, true)
+
+func draw_bookmarks(cx: float, cy: float, top: float) -> void:
+	touch(page, Rect2(cx - 305, 55, 610, top - 100), "Погладить Рыжика", pet_cat)
+	var note := "Рыжик ищет закладки между визитами. Погладьте его по голове!"
+	if story.bookmarks == Story.BOOKMARKS:
+		note = "Коллекция собрана! Откройте любую закладку или погладьте Рыжика."
+	if habit >= 0:
+		note = Ginger.HABITS[habit]
+	caption(page, Rect2(cx - 302, cy - 274, 604, 124), note, 27, INK)
+	for i in Ginger.FINDS.size():
+		var x := cx - 265 + 141 * (i % 4)
+		var y := cy - 138 + 218 * floori(i / 4.0)
+		var rect := Rect2(x, y, 107, 206)
+		box(page, rect, VIOLET, 8, HONEY, 4)
+		if i < story.bookmarks or story.bookmarks == Story.BOOKMARKS:
+			picture(Ginger.bookmark(i), rect.grow(-5))
+			touch(page, rect.grow(5), Ginger.FINDS[i][0], open_hideout.bind(i))
+		else:
+			box(page, rect.grow(-10), Color.TRANSPARENT, 4, Color("#98758a"))
+			if i == Story.BOOKMARKS:
+				star(rect.get_center(), 28)
+			else:
+				caption(page, rect, str(i + 1), 37, HONEY, true)

@@ -15,6 +15,9 @@ var day := 1
 var track := 0
 # Семь портретов и семь историй за повторные встречи.
 var album := 0
+const BOOKMARKS := 7
+var bookmarks := 0
+var hiding_place := -1
 # Один бит на смену. 0 — левый предмет, 1 — правый.
 var choices := 0
 var music := 1
@@ -85,11 +88,11 @@ func book(index: int) -> Dictionary:
 	return Catalog.BOOKS[reader.options[index]]
 
 func ask() -> void:
-	if stage == Stage.REQUEST:
+	if stage == Stage.REQUEST and hiding_place == -1:
 		line = Line.REQUEST if line == Line.HINT else Line.HINT
 
 func choose(index: int) -> void:
-	if stage == Stage.REQUEST and index >= 0 and index < reader.options.size():
+	if stage == Stage.REQUEST and hiding_place == -1 and index >= 0 and index < reader.options.size():
 		selected = -1 if selected == index else index
 
 func give() -> void:
@@ -124,6 +127,20 @@ func advance() -> void:
 			stage = Stage.REQUEST
 			last_try = -1
 			line = Line.REQUEST
+			# Расписание определяет одну из двух пауз за день.
+			var first := order[(day - 1) * Schedule.PER_DAY]
+			if bookmarks < BOOKMARKS and visitor == 1 + first % 2:
+				hiding_place = randi_range(0, 2)
+
+func search(place: int) -> bool:
+	if hiding_place == -1 or place != hiding_place:
+		return false
+	bookmarks += 1
+	hiding_place = -1
+	return true
+
+func skip_search() -> void:
+	hiding_place = -1
 
 func preview(index: int) -> void:
 	if stage == Stage.SHOP and index >= 0 and index < 2:
@@ -151,7 +168,8 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 4, "week": week, "album": album, "track": track,
+	return {"version": 5, "week": week, "album": album, "track": track,
+		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
 		"selected": selected, "last_try": last_try, "decor": decor}
@@ -190,8 +208,14 @@ func restore(path: String) -> bool:
 		data.week = 1
 		data.album = 0
 		data.track = 0
+	if data.get("version") == 4:
+		data.version = 5
+		data.bookmarks = 0
+		data.hiding_place = -1
 	if not valid(data):
 		return false
+	bookmarks = data.bookmarks
+	hiding_place = data.hiding_place
 	week = data.week
 	album = data.album
 	track = data.track
@@ -221,7 +245,12 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order):
 		return false
-	if data.version != 4 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 5 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+		return false
+	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
+		return false
+	if data.hiding_place >= 0 and (data.bookmarks == BOOKMARKS or data.visitor == 0 or
+			data.stage != Stage.REQUEST or data.line != Line.REQUEST or data.selected != -1 or data.last_try != -1):
 		return false
 	if data.stage not in Stage.values() or data.line not in Line.values():
 		return false
