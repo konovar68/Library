@@ -1,7 +1,11 @@
 extends Node
 const TRACKS = [preload("res://assets/twilight.ogg"), preload("res://assets/reading.ogg")]
 const TITLES = ["Тихий дождь", "Между полок"]
+const AMBIENCE = [preload("res://assets/rain.ogg"), preload("res://assets/leaves.ogg"), preload("res://assets/snow.ogg")]
 
+var outside := AudioStreamPlayer.new()
+var fade: Tween
+var active_sky := -1
 var music := AudioStreamPlayer.new()
 var pages := AudioStreamPlayer.new()
 var purr := AudioStreamPlayer.new()
@@ -16,6 +20,23 @@ func _ready() -> void:
 	purr.stream = preload("res://assets/purr.wav")
 	purr.volume_db = -6
 	add_child(purr)
+	add_child(outside)
+
+func listen(sky: int) -> void:
+	if active_sky == sky:
+		return
+	active_sky = sky
+	if fade:
+		fade.kill()
+	fade = create_tween()
+	if sky < 0:
+		fade.tween_property(outside, "volume_db", -55, 0.28)
+		fade.tween_callback(outside.stop)
+	else:
+		outside.stream = AMBIENCE[sky]
+		outside.volume_db = -52
+		outside.play()
+		fade.tween_property(outside, "volume_db", -17, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func pet() -> void:
 	if not purr.playing:

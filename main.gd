@@ -6,6 +6,9 @@ const SHIFT = preload("res://assets/shift.png")
 const Story = preload("res://story.gd")
 const Stage = Story.Stage
 const Night = Story.Night
+const Weather = Story.Weather
+const WeatherEffect = preload("res://weather_effect.gd")
+const View = Weather.View
 const Ginger = preload("res://ginger.gd")
 var hideout := false
 var bookmark_index := -1
@@ -31,14 +34,6 @@ var collection_open := false
 var sound := preload("res://sound.gd").new()
 var save_warning := ""
 var arrival := Timer.new()
-var quiet_line := ""
-const PAUSES := [
-	"Рыжик приоткрыл один глаз. Кажется, он услышал чьи-то шаги.",
-	"За окном шуршат листья. На стойку ложится полоска солнечного света.",
-	"Где-то между полками скрипнула половица. Кто же заглянет к нам?",
-	"Рыжик прислушивается. У двери тихонько звякнул колокольчик.",
-]
-
 func _ready() -> void:
 	if FileAccess.file_exists(save_path) and not story.restore(save_path):
 		save_warning = "Не удалось прочитать сохранение"
@@ -98,7 +93,8 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 	button.pressed.connect(func():
 		var before := story.snapshot()
 		action.call()
-		sound.update(story, before.selected != story.selected or before.effects != story.effects)
+		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
+		sound.update(story, page_turned or before.effects != story.effects)
 		if before != story.snapshot():
 			persist()
 		render()
@@ -210,17 +206,27 @@ func render() -> void:
 		scene = NIGHT_LIBRARY if album_index < 0 else Night.FIRST_PORTRAIT + album_index
 	elif settings and (story.week > 1 or story.day > 1):
 		scene = 3 + story.item_index(1) % 2
+	var window := story.weather.view != View.CLOSED
+	var panorama := story.weather.view == View.WINDOW or (not settings and not arrival.is_stopped())
+	sound.listen(story.sky if story.effects and (panorama or window) else -1)
 	var art := illustration(scene)
-	if not settings:
-		if not arrival.is_stopped():
-			art = illustration(NIGHT_LIBRARY) if story.week > 1 else preload("res://assets/quiet.png")
-		elif story.mood != Story.Mood.HAPPY:
-			art = reaction(scene)
+	if panorama:
+		art = Weather.art(story.sky)
+	elif window:
+		art = Weather.art(story.sky, 2 if story.weather.retry and story.weather.selected < 0 else 1)
+	elif not settings and story.mood != Story.Mood.HAPPY:
+		art = reaction(scene)
 	var cat_scene := hideout or (not settings and (story.hiding_place >= 0 or found >= 0))
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	picture(art, Rect2(0, 0, w, desk + 26))
-	if not cat_scene and scene in [3, 4]:
+	if panorama:
+		# Область стекла с учётом обрезки иллюстрации по высоте или ширине.
+		var frame := Vector2(w, desk + 26)
+		var drawn := art.get_size() * maxf(w / art.get_width(), frame.y / art.get_height())
+		var glass := Rect2((frame - drawn) / 2 + drawn * Vector2(0.25, 0), drawn * Vector2(0.71, 0.855))
+		page.add_child(WeatherEffect.new(story.sky, glass.intersection(Rect2(Vector2.ZERO, frame))))
+	if not window and not cat_scene and scene in [3, 4]:
 		draw_room(w, desk, Story.DAYS if story.week > 1 else (story.day if story.decor >= 0 else story.day - 1))
 	for i in ceili((h - desk) / 95):
 		var y := desk + i * 95
@@ -228,6 +234,13 @@ func render() -> void:
 		box(page, Rect2(0, y, w, 4), Color("#ae6339"))
 		for j in 4:
 			box(page, Rect2((i * 43 + j * 153) % 700, y + 15 + j * 19, 110 + j * 25, 3), Color("#1805001d"), 2)
+
+	if not save_warning.is_empty():
+		box(page, Rect2(center - 310, 120, 620, 60), INK, 18)
+		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
+	if window:
+		draw_window(center, top, bottom, shelf, card_h)
+		return
 
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
 	if not album_open and not cat_scene and (story.stage != Stage.FINAL or settings):
@@ -251,9 +264,8 @@ func render() -> void:
 		for y in [25, 38, 51]:
 			box(page, Rect2(46, menu_top + y, 40, 5), PAPER, 2)
 		touch(page, Rect2(18, menu_top - 8, 96, 96), "Меню", toggle_menu)
-	if not save_warning.is_empty():
-		box(page, Rect2(center - 310, 120, 620, 60), INK, 18)
-		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
+	if not settings and not cat_scene and not confirming_reset and story.stage not in [Stage.MORNING, Stage.MEMORY]:
+		draw_weather_badge(w)
 	if cat_scene:
 		draw_cat(center, top, bottom)
 		return
@@ -303,12 +315,9 @@ func render() -> void:
 	for i in range(story.reader.options.size()):
 		var chosen: bool = story.selected == i or (story.stage == Stage.THANKS and story.last_try == i)
 		var x := center + (i - 1) * 224 - 100
-		draw_book(i, Vector2(x, shelf - 281 - (13 if chosen else 0)), chosen)
-	box(page, Rect2(0, shelf, w, 40), Color("#502a20"), 0, Color.TRANSPARENT, 10)
-	box(page, Rect2(0, shelf, w, 28), Color("#b86534"))
-	box(page, Rect2(0, shelf, w, 8), Color("#e09854"))
-	box(page, Rect2(0, shelf + 19, w, 3), Color("#914b2c"))
-
+		var pick := story.choose.bind(i) if story.stage == Stage.REQUEST else Callable()
+		draw_book(story.book(i), Vector2(x, shelf - 281 - (13 if chosen else 0)), chosen, pick)
+	draw_ledge(w, shelf)
 	if story.stage == Stage.THANKS:
 		var next := "Итоги смены" if story.issued == Catalog.READERS.size() else "Следующий читатель"
 		action_button(center - 304, bottom, 608, next, finish_visit)
@@ -319,18 +328,23 @@ func render() -> void:
 		var question: String = "Вспомнить просьбу" if story.line == Story.Line.HINT else story.reader.question
 		action_button(center - 318, bottom, 636, question, story.ask)
 
+func draw_ledge(w: float, shelf: float) -> void:
+	box(page, Rect2(0, shelf, w, 40), Color("#502a20"), 0, Color.TRANSPARENT, 10)
+	box(page, Rect2(0, shelf, w, 28), Color("#b86534"))
+	box(page, Rect2(0, shelf, w, 8), Color("#e09854"))
+	box(page, Rect2(0, shelf + 19, w, 3), Color("#914b2c"))
+
 func finish_visit() -> void:
 	story.advance()
 	misses.clear()
 	if story.stage == Stage.REQUEST and story.hiding_place < 0:
-		quiet_line = PAUSES.pick_random()
 		arrival.start(randf_range(1.6, 3.8))
 
 func draw_pause(cx: float, top: float, bottom: float) -> void:
 	var cy := (top + bottom) / 2
 	box(page, Rect2(cx - 329, top, 658, bottom - top - 40), PAPER, 32, HONEY, 8)
 	caption(page, Rect2(cx - 290, cy - 216, 580, 76), "Минута тишины", 38, TEAL, true)
-	caption(page, Rect2(cx - 273, cy - 126, 546, 156), quiet_line, 30, INK)
+	caption(page, Rect2(cx - 273, cy - 126, 546, 156), Weather.NOTES[story.sky], 29, INK)
 	caption(page, Rect2(cx - 280, cy + 61, 560, 66), "Выдано книг за смену · %d из 3" % story.issued, 27, INK, true)
 	box(page, Rect2(cx - 199, cy + 169, 398, 12), Color("#e6cca2"), 6)
 	var bar := box(page, Rect2(cx - 199, cy + 169, 398, 12), TEAL, 6)
@@ -338,8 +352,7 @@ func draw_pause(cx: float, top: float, bottom: float) -> void:
 	bar.create_tween().tween_property(bar, "scale:x", 1.0, arrival.time_left)
 	action_button(cx - 290, bottom, 580, "Пропустить паузу", arrival.stop, true)
 
-func draw_book(index: int, pos: Vector2, chosen: bool) -> void:
-	var book: Dictionary = story.book(index)
+func draw_book(book: Dictionary, pos: Vector2, chosen: bool, on_pick: Callable) -> void:
 	var rect := Rect2(pos, Vector2(200, 278))
 	var base := box(page, rect, Color("#422523"), 10, Color.TRANSPARENT, 8)
 	if chosen:
@@ -352,8 +365,8 @@ func draw_book(index: int, pos: Vector2, chosen: bool) -> void:
 	base.add_child(cover)
 	var title := caption(base, Rect2(20, 42, 168, 63), book.title, 22, Color("#fff4d5"), true)
 	title.add_theme_constant_override("line_spacing", 0)
-	if story.stage == Stage.REQUEST:
-		touch(base, Rect2(Vector2.ZERO, rect.size), book.title, story.choose.bind(index))
+	if on_pick.is_valid():
+		touch(base, Rect2(Vector2.ZERO, rect.size), book.title, on_pick)
 
 func action_button(x: float, y: float, width: float, value: String, action: Callable, secondary := false) -> void:
 	var rect := Rect2(x, y, width, 96)
@@ -370,7 +383,7 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 		note = "Сохраните прежний предмет или замените его. Три звезды пойдут на уход за залом."
 	if confirming_reset:
 		heading = "Начать заново?"
-		note = "Начать с первой недели? Альбом, закладки и украшения будут потеряны."
+		note = "Начать с первой недели? Все портреты, закладки и украшения будут потеряны."
 	elif story.stage == Stage.FINAL:
 		heading = "Вечер чтений"
 		note = "Костя читает, Тимур играет, а на стене плывёт кораблик Сони. Все шесть читателей снова вместе!"
@@ -601,7 +614,10 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if bookmark_index >= 0:
+		if story.weather.view != View.CLOSED:
+			story.weather.back()
+			persist()
+		elif bookmark_index >= 0:
 			open_hideout()
 		elif hideout:
 			close_panel()
@@ -713,3 +729,85 @@ func draw_bookmarks(cx: float, cy: float, top: float) -> void:
 				star(rect.get_center(), 28)
 			else:
 				caption(page, rect, str(i + 1), 37, HONEY, true)
+
+func draw_weather_badge(w: float) -> void:
+	var y := 44 if story.stage == Stage.FINAL else 124
+	var badge := Rect2(w - 221, y, 195, 79)
+	box(page, badge, VIOLET if not story.weather.helped else TEAL, 38, HONEY, 4)
+	page.add_child(WeatherEffect.new(story.sky, Rect2(w - 211, y + 13, 54, 54), true))
+	caption(page, Rect2(w - 160, y + 3, 119, 36), Weather.NAMES[story.sky], 21, PAPER, true)
+	caption(page, Rect2(w - 160, y + 36, 119, 35), "К окну", 23, HONEY, true)
+	touch(page, badge.grow(8), "К окну", open_window)
+
+func open_window() -> void:
+	arrival.stop()
+	story.weather.view = View.WINDOW
+
+func meet_guest() -> void:
+	story.weather.view = View.READER
+
+func draw_window(cx: float, top: float, bottom: float, shelf: float, card_h: float) -> void:
+	var weather := story.weather
+	var sky := story.sky
+	if weather.view == View.READER:
+		draw_window_guest(cx, top, bottom, shelf, card_h)
+		return
+	var cy := (top + bottom) / 2 - 20
+	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
+	box(page, Rect2(cx - 230, top - 36, 460, 72), VIOLET, 34, HONEY, 4)
+	caption(page, Rect2(cx - 230, top - 36, 460, 72), "У окна  ·  " + Weather.NAMES[sky], 32, PAPER, true)
+	caption(page, Rect2(cx - 300, cy - 266, 600, 125), Weather.NOTES[sky], 28, INK)
+	var heading := "Подберите книгу, чтобы открыть портрет"
+	if weather.portraits == 7:
+		heading = "Все три портрета собраны!"
+	elif weather.helped:
+		heading = "Портрет в коллекции!"
+	caption(page, Rect2(cx - 315, cy - 134, 630, 64), heading, 26, TEAL, true)
+	for i in 3:
+		var x := cx - 289 + i * 195
+		var y := cy - 54
+		box(page, Rect2(x, y, 188, 193), TEAL if i == sky else VIOLET, 12, HONEY, 3)
+		if weather.portraits & (1 << i):
+			picture(Weather.art(i, 1), Rect2(x + 6, y + 6, 176, 132))
+		else:
+			page.add_child(WeatherEffect.new(i, Rect2(x + 66, y + 45, 56, 56), true))
+		var label: String = Weather.GUESTS[i] if weather.portraits & (1 << i) else Weather.NAMES[i]
+		caption(page, Rect2(x, y + 136, 188, 52), label, 25, PAPER, true)
+	var action := "Встретить гостя" if not weather.helped else "Книга выдана"
+	action_button(cx - 272, cy + 177, 544, action + " · " + Weather.GUESTS[sky], meet_guest)
+	action_button(cx - 288, bottom, 576, "В библиотеку", weather.back, true)
+
+func draw_window_guest(cx: float, top: float, bottom: float, shelf: float, card_h: float) -> void:
+	var weather := story.weather
+	var task := weather.task(story.day, story.week)
+	var title: String = Weather.GUESTS[story.sky]
+	var text: String = task.request
+	var prompt := "Гость у окна  ·  Выберите книгу"
+	if weather.selected >= 0:
+		var book: Dictionary = Catalog.BOOKS[task.options[weather.selected]]
+		title = book.title.replace("\n", " ")
+		text = book.summary
+		prompt = "Выдать или выбрать другую?"
+	elif weather.helped:
+		text = task.thanks
+		prompt = "Книга выдана  ·  Портрет у окна"
+	elif weather.retry:
+		text = task.hint
+		prompt = "Попробуйте другую книгу"
+	box(page, Rect2(cx - 335, top, 670, card_h), PAPER, 32, HONEY, 8)
+	var width := SERIF.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x + 80
+	box(page, Rect2(cx - width / 2, top - 36, width, 68), VIOLET, 32, HONEY, 4)
+	caption(page, Rect2(cx - width / 2, top - 36, width, 68), title, 32, PAPER, true)
+	caption(page, Rect2(cx - 302, top + 33, 604, card_h - 58), text, 29, INK).name = "Speech"
+	caption(page, Rect2(0, top + card_h, size.x, 68), prompt, 27, PAPER, true).name = "Instruction"
+	for i in 3:
+		var chosen: bool = weather.selected == i or (weather.helped and task.options[i] == task.answer)
+		var pos := Vector2(cx + (i - 1) * 224 - 100, shelf - 281 - (13 if chosen else 0))
+		var pick := weather.choose.bind(i) if not weather.helped else Callable()
+		draw_book(Catalog.BOOKS[task.options[i]], pos, chosen, pick)
+	draw_ledge(size.x, shelf)
+	if weather.selected >= 0:
+		action_button(cx - 320, bottom, 220, "Назад", weather.back, true)
+		action_button(cx - 78, bottom, 398, "Выдать книгу", weather.give.bind(story.day, story.week))
+	else:
+		action_button(cx - 288, bottom, 576, "К окну", weather.back)

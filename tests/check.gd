@@ -4,6 +4,8 @@ const Story = preload("res://story.gd")
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
+const Weather = Story.Weather
+const WeatherEffect = preload("res://weather_effect.gd")
 const Ginger = preload("res://ginger.gd")
 const Schedule = Story.Schedule
 var save_path := "user://test-shift-%d.cfg" % OS.get_process_id()
@@ -101,6 +103,7 @@ func check_schedule() -> void:
 	for day in range(1, 8):
 		var data := Story.new().snapshot()
 		data.erase("order")
+		data.erase("weather")
 		data.version = 2
 		data.day = day
 		data.visitor = 1
@@ -118,9 +121,11 @@ func check_schedule() -> void:
 func check_reset() -> void:
 	var data = game.story.snapshot()
 	check(Schedule.valid(data.order), "new schedule")
+	data.weather.erase("forecast")
 	data.erase("order")
 	var expected := Story.new().snapshot()
 	expected.erase("order")
+	expected.weather.erase("forecast")
 	check(data == expected, "initial state")
 
 func check_paths() -> void:
@@ -152,6 +157,107 @@ func check_later_schedules() -> void:
 					check(Catalog.BOOKS.has(book), "existing guest book")
 				check(not person.replies[person.options.find(person.answer)].ends_with(person.hint), "positive reply")
 
+func check_forecast() -> void:
+	var w := Weather.new()
+	for i in 100:
+		var last: int = w.forecast[-1]
+		w.new_week()
+		check(w.forecast[0] != last, "new weather at week boundary")
+		for day in range(1, 8):
+			check(Weather.valid(w.snapshot(), day), "weather schedule")
+			var task := w.task(day, i + 1)
+			check(task.options.count(task.answer) == 1, "unique weather answer")
+			for id in task.options:
+				check(id in Catalog.BOOKS, "weather book")
+		for sky in 3:
+			check(w.forecast.slice(0, 3).count(sky) == 1 and w.forecast.slice(3, 6).count(sky) == 1, "all guests")
+	for key in ["forecast", "helped", "retry", "view", "selected", "portraits"]:
+		var bad := w.snapshot()
+		bad[key] = 9
+		check(not Weather.valid(bad, 2), "invalid weather field")
+	var s := Story.new()
+	s.stage = Stage.FINAL
+	s.next_week()
+	s.bookmarks = 4
+	s.album = 9
+	s.choose(1)
+	var old := s.snapshot()
+	old.erase("weather")
+	old.version = 5
+	var file := ConfigFile.new()
+	file.set_value("game", "shift", old)
+	file.save(save_path)
+	var restored := Story.new()
+	check(restored.restore(save_path), "load 0.6.0")
+	var now := restored.snapshot()
+	now.erase("weather")
+	old.version = 6
+	check(now == old, "0.6.0 save unchanged")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
+func check_window(day: int) -> void:
+	var sky: int = game.story.sky
+	var weather = game.story.weather
+	var task: Dictionary = weather.task(day, 1)
+	check(not weather.helped and not weather.retry and weather.view == Weather.View.CLOSED, "fresh encounter")
+	press(game.story.book(0).title)
+	var shift = game.story.snapshot()
+	shift.erase("weather")
+	press("К окну")
+	check(game.story.weather.view == Weather.View.WINDOW, "window opens")
+	check(game.sound.outside.playing and game.sound.outside.stream.loop and game.sound.active_sky == sky, "weather audio")
+	await capture("Window%d" % sky)
+	if day == 1:
+		var effect = game.page.get_children().filter(func(node): return node is WeatherEffect and not node.icon)
+		check(effect.size() == 1, "window animation")
+		if effect.size() == 1:
+			var before: float = effect[0].clock
+			await process_frame
+			await process_frame
+			check(effect[0].clock > before, "animation runs")
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(game.story.weather.view == Weather.View.CLOSED, "android back closes window")
+		press("К окну")
+	press("Встретить гостя · " + Weather.GUESTS[sky])
+	await capture("Visitor%d" % day)
+	press(Catalog.BOOKS[task.answer].title)
+	reload_game()
+	check(game.story.weather.selected == task.options.find(task.answer), "restore window choice")
+	if day == 1:
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(game.story.weather.selected == -1 and game.story.selected == 0, "back from window book")
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		press("Встретить гостя · " + Weather.GUESTS[sky])
+	else:
+		press("Назад")
+	for id in task.options:
+		if id != task.answer:
+			press(Catalog.BOOKS[id].title)
+			await capture("WindowBook" + id)
+			press("Выдать книгу")
+			check(game.story.weather.retry and not game.story.weather.helped, "failed weather request")
+	await capture("WeatherHint%d" % day)
+	reload_game()
+	check(game.story.weather.retry, "weather retry saved")
+	press(Catalog.BOOKS[task.answer].title)
+	press("Выдать книгу")
+	reload_game()
+	check(game.story.weather.helped and (game.story.weather.portraits & (1 << sky)) != 0, "portrait")
+	await capture("Happy%d" % day)
+	press("К окну")
+	if day == 3:
+		check(game.story.weather.portraits == 7, "collected every portrait")
+		await capture("AllWeather")
+	press("Книга выдана · " + Weather.GUESTS[sky])
+	game.story.weather.choose(0)
+	check(game.story.weather.selected == -1, "no repeat")
+	press("К окну")
+	press("В библиотеку")
+	var after = game.story.snapshot()
+	after.erase("weather")
+	check(shift == after and game.story.weather.view == Weather.View.CLOSED, "underlying selection preserved")
+	press("Назад")
+
 func check_cat_save() -> void:
 	var s := Story.new()
 	s.stage = Stage.FINAL
@@ -163,11 +269,15 @@ func check_cat_save() -> void:
 	data.version = 4
 	data.erase("bookmarks")
 	data.erase("hiding_place")
+	data.erase("weather")
 	var cfg := ConfigFile.new()
 	cfg.set_value("game", "shift", data)
 	cfg.save(save_path)
 	var restored := Story.new()
-	check(restored.restore(save_path) and restored.snapshot() == s.snapshot(), "0.5.0 night save")
+	check(restored.restore(save_path), "0.5.0 night save")
+	var previous := s.snapshot()
+	previous.weather = restored.weather.snapshot()
+	check(restored.snapshot() == previous, "0.5.0 game preserved")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	for key in ["bookmarks", "hiding_place"]:
 		data = s.snapshot()
@@ -222,7 +332,7 @@ func check_search(day: int) -> void:
 
 func check_nights() -> void:
 	var old = game.story.snapshot()
-	for key in ["week", "track", "album", "bookmarks", "hiding_place"]:
+	for key in ["week", "track", "album", "bookmarks", "hiding_place", "weather"]:
 		old.erase(key)
 	old.version = 3
 	var file := ConfigFile.new()
@@ -321,6 +431,7 @@ func run() -> void:
 	check_schedule()
 	check_paths()
 	check_cat_save()
+	check_forecast()
 	launch()
 	reload_game()
 	check(game.sound.music.playing and game.sound.music.stream.loop, "loop music")
@@ -329,6 +440,9 @@ func run() -> void:
 	press("Звуки · вкл")
 	reload_game()
 	check(not game.sound.music.playing and not game.story.effects, "saved sound settings")
+	press("К окну")
+	check(not game.sound.outside.playing, "muted window")
+	press("В библиотеку")
 	press("Меню")
 	press("Музыка · выкл")
 	press("Тайник Рыжика · 0/7")
@@ -340,6 +454,7 @@ func run() -> void:
 	check(game.sound.music.playing and game.sound.pages.playing, "sound preview")
 	for day in range(1, 8):
 		check(game.story.day == day, "next day")
+		await check_window(day)
 		for i in 3:
 			var person: Dictionary = game.story.visit(i)
 			check(game.story.visitor == i and game.story.stars == i, "next reader")
