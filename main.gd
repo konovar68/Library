@@ -13,6 +13,7 @@ const View = Weather.View
 const Ginger = preload("res://ginger.gd")
 const Friends = Story.Friends
 const Town = Night.Town
+var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
 var expansion := preload("res://room_panel.gd").new()
 var hideout := false
@@ -99,7 +100,7 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		var before := story.snapshot()
 		action.call()
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
-		sound.update(story, page_turned or before.effects != story.effects or before.rooms.progress != story.rooms.progress)
+		sound.update(story, before.letters != story.letters or page_turned or before.effects != story.effects or before.rooms.progress != story.rooms.progress)
 		if before != story.snapshot():
 			persist()
 		render()
@@ -224,7 +225,10 @@ func render() -> void:
 	sound.listen(story.sky if story.effects and (panorama or window) else -1)
 	var art := illustration(scene)
 	var inside := expansion.opened and expansion.index >= 0
-	if inside:
+	var letter_open := mail.opened and mail.index >= 0
+	if letter_open:
+		art = mail.illustration(self)
+	elif inside:
 		art = Story.Rooms.interior(expansion.index)
 	elif panorama:
 		art = Weather.art(story.sky)
@@ -235,7 +239,7 @@ func render() -> void:
 	var cat_scene := hideout or (not settings and (story.hiding_place >= 0 or found >= 0))
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
-	var hall := not inside and not window and not cat_scene and not panorama and scene in [3, 4]
+	var hall := not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
 	if hall:
 		var drawn := art.get_size() * maxf(w / art.get_width(), desk / art.get_height())
 		# В зале с торшером Рыжик спит справа. Оставляем ему место у столика.
@@ -266,6 +270,9 @@ func render() -> void:
 		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
 	if window:
 		draw_window(center, top, bottom, shelf, card_h)
+		return
+	if mail.opened:
+		mail.draw(self, center, top, bottom)
 		return
 	if expansion.opened:
 		expansion.draw(self, center, top, bottom)
@@ -317,6 +324,8 @@ func render() -> void:
 	var friend_id := Friends.PORTRAITS.find(story.reader.portrait)
 	if friend_id >= 0:
 		friends.badge(self, friend_id, 252 if story.week > 1 else 232)
+	if story.stage == Stage.REQUEST and story.week > 1:
+		mail.badge(self, w)
 	var reading := story.selected >= 0
 	var speaker: String = story.reader.name
 	var speech: String = story.speech
@@ -360,7 +369,14 @@ func render() -> void:
 	draw_ledge(w, shelf)
 	if story.stage == Stage.THANKS:
 		var next := "Итоги смены" if story.issued == Catalog.READERS.size() else "Следующий читатель"
-		action_button(center - 304, bottom, 608, next, finish_visit)
+		var pos := (story.day - 1) * Story.Schedule.PER_DAY + story.visitor
+		var letter := Story.Letters.event(story.week, story.order[pos])
+		if letter >= 0:
+			var title := "Ответ" if story.letter_progress(letter) == 2 else "Письмо"
+			action_button(center - 332, bottom, 191, title, mail.show.bind(letter, true), true)
+			action_button(center - 125, bottom, 457, next, finish_visit)
+		else:
+			action_button(center - 304, bottom, 608, next, finish_visit)
 	elif reading:
 		action_button(center - 320, bottom, 220, "Назад", deselect, true)
 		action_button(center - 78, bottom, 398, "Выдать книгу", story.give)
@@ -630,7 +646,15 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 	action_button(cx - 300, y + 277, 342, "Читальный зал", show_collection)
 	action_button(cx + 58, y + 277, 242, "Друзья", friends.show_list)
 	action_button(cx - 285, y + 385, 570, "Тайник Рыжика · %d/7" % story.bookmarks, open_hideout)
-	action_button(cx - 285, y + 493, 570, "Альбом гостей · %d/7" % story.portrait_count(), open_album)
+	var album := "Альбом гостей · %d/7" % story.portrait_count()
+	var guests := Rect2(cx - 300, y + 493, 341, 96)
+	box(page, guests, TEAL, 46, HONEY, 7)
+	caption(page, guests, album, 25, PAPER, true)
+	touch(page, guests, album, open_album)
+	var letters := Rect2(cx + 57, y + 493, 243, 96)
+	box(page, letters, mail.SEAL, 46, HONEY, 7)
+	caption(page, letters, "Письма · %d/6" % story.postcard_count(), 26, PAPER, true)
+	touch(page, letters, "Письма на полях", mail.show)
 	action_button(cx - 285, bottom, 570, "Продолжить", toggle_menu)
 
 func draw_album(cx: float, top: float, bottom: float) -> void:
@@ -715,7 +739,9 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if expansion.opened:
+		if mail.opened:
+			mail.back()
+		elif expansion.opened:
 			expansion.back()
 		elif friends.opened:
 			friends.back()

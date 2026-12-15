@@ -6,6 +6,7 @@ const Stage = Story.Stage
 const Night = Story.Night
 const Rooms = Story.Rooms
 const Friends = Story.Friends
+const Letters = Story.Letters
 const Town = Night.Town
 const Weather = Story.Weather
 const WeatherEffect = preload("res://weather_effect.gd")
@@ -34,7 +35,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.expansion.opened:
+	if game.expansion.opened or game.mail.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -420,7 +421,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 9
+	old.version = 10
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -822,6 +823,117 @@ func check_expansion() -> void:
 	launch()
 	check_reset()
 
+func check_mail() -> void:
+	var fresh := Story.new()
+	fresh.write_letter(0, 0)
+	check(fresh.letters == 0, "locked mail")
+	for mask in [1, -1, 4096]:
+		var broken := fresh.snapshot()
+		broken.letters = mask
+		check(not fresh.valid(broken), "invalid letter bits")
+	fresh.save(save_path)
+	launch()
+	press("Меню")
+	await capture("LettersMenu")
+	press("Письма на полях")
+	await capture("EmptyLetters")
+	press("К меню")
+	press("Продолжить")
+	# Реальная выдача за стойкой, обе недели, в том числе три ночных автора.
+	var s = game.story
+	for week in [1, 2]:
+		for day in 7:
+			for visit in 3:
+				var pos: int = day * 3 + visit
+				var index := Letters.event(week, s.order[pos])
+				var correct: int = s.reader.options.find(s.reader.answer)
+				s.choose((correct + 1) % 3)
+				s.give()
+				if index >= 0:
+					check(s.letter_progress(index) < 2, "wrong choice keeps letter sealed")
+				s.choose(correct)
+				s.give()
+				if index >= 0:
+					var item: Dictionary = Letters.MAIL[index]
+					check(s.reader.answer == item.book, "book matches reader")
+					var reply: bool = s.letter_progress(index) == 2
+					check(s.reader.name == Letters.author(item, reply).name, "letter author")
+					game.render()
+					if index == 0:
+						await capture("MailButton%d" % int(reply))
+					press("Ответ" if reply else "Письмо")
+					check(game.mail.index == index and game.mail.direct, "desk shortcut")
+					if not reply:
+						await capture("Note%d" % index)
+						press(item.choices[0])
+						await capture("Sent%d" % index)
+						s.write_letter(index, 1)
+						check(Letters.choice(s.letters, index) == 0, "one choice only")
+					else:
+						await capture("Card%d" % index)
+					press("К стойке")
+					check(s.stage == Stage.THANKS and s.stars == visit + 1 and not game.mail.opened, "mail keeps award")
+				s.advance()
+				s.skip_search()
+			s.preview(0)
+			s.buy()
+			s.advance()
+			if week == 1 and day == 0:
+				s.advance()
+		check(s.postcard_count() == week * 3, "postcards at week end")
+		if week == 1:
+			game.render()
+			press("Меню")
+			press("Письма на полях")
+			await capture("HalfLetters")
+			press("К меню")
+			press("Продолжить")
+			s.next_week()
+	s.next_week()
+	s.choose(1)
+	s.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot() and game.story.postcard_count() == 6, "letters saved")
+	# Игрок обновился со старой версии, оставив открытой книгу.
+	var old: Dictionary = game.story.snapshot()
+	old.version = 9
+	old.erase("letters")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.selected == 1 and game.story.letters == 0, "0.10.0 migration")
+	await capture("LettersBadge")
+	press("Письма на полях")
+	press(Letters.title(0))
+	press("К письмам")
+	press("К стойке")
+	check(game.story.selected == 1 and not game.mail.opened, "desk mail keeps book")
+	press("Меню")
+	press("Письма на полях")
+	await capture("RecoveredLetters")
+	for i in Letters.MAIL.size():
+		var item: Dictionary = Letters.MAIL[i]
+		press(Letters.title(i))
+		press(item.choices[1])
+		check(game.story.postcard_count() == i + 1, "late answer unlocks postcard")
+		await capture("AltCard%d" % i)
+		game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(game.mail.opened and game.mail.index == -1, "Android back to letters")
+	await capture("AllLetters")
+	press("К меню")
+	press("Продолжить")
+	reload_game()
+	check(game.story.selected == 1 and game.story.postcard_count() == 6, "selection and replies persist")
+	for i in Letters.MAIL.size():
+		check(Letters.choice(game.story.letters, i) == 1, "stored alternate reply")
+	var broken: Dictionary = game.story.snapshot()
+	broken.letters |= 3
+	check(not game.story.valid(broken), "reject conflicting answers")
+	game.restart()
+	check_reset()
+	fresh.save(save_path)
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -835,6 +947,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_mail()
 	launch()
 	await check_expansion()
 	await check_friend_list()

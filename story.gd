@@ -6,6 +6,7 @@ const Night = preload("res://night.gd")
 const Weather = preload("res://weather.gd")
 const Friends = preload("res://friends.gd")
 const Rooms = preload("res://rooms.gd")
+const Letters = preload("res://letters.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -45,6 +46,23 @@ var selected := -1
 var last_try := -1
 var decor := -1
 var framed := -1
+var letters := 0
+
+func letter_progress(index: int) -> int:
+	return Letters.progress(index, week, order, (day - 1) * Schedule.PER_DAY + issued)
+
+func write_letter(index: int, choice: int) -> void:
+	if index < 0 or index >= Letters.MAIL.size() or choice not in [0, 1]:
+		return
+	if letter_progress(index) > 0 and Letters.choice(letters, index) < 0:
+		letters |= (choice + 1) << (index * 2)
+
+func postcard_count() -> int:
+	var total := 0
+	for i in Letters.MAIL.size():
+		if Letters.choice(letters, i) >= 0 and letter_progress(i) == 2:
+			total += 1
+	return total
 
 func visits(index: int) -> int:
 	return Friends.visits(index, week, order, (day - 1) * Schedule.PER_DAY + issued, debut)
@@ -200,7 +218,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 9, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 10, "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -258,8 +276,12 @@ func restore(path: String) -> bool:
 			return false
 		data.version = 9
 		data.debut = data.week + 1
+	if data.get("version") == 9:
+		data.version = 10
+		data.letters = 0
 	if not valid(data):
 		return false
+	letters = data.letters
 	rooms.progress = data.rooms.progress
 	rooms.today = data.rooms.today
 	framed = data.framed
@@ -299,7 +321,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 9 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 10 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false
@@ -329,8 +351,10 @@ func valid(data: Dictionary) -> bool:
 	var pos: int = (data.day - 1) * Schedule.PER_DAY + data.visitor
 	if data.framed < -1 or data.framed >= Friends.PORTRAITS.size():
 		return false
+	var completed := pos + int(data.stage != Stage.REQUEST)
+	if not Letters.valid(data.letters, data.week, data.order, completed):
+		return false
 	if data.framed >= 0:
-		var completed := pos + int(data.stage != Stage.REQUEST)
 		if Friends.visits(data.framed, data.week, data.order, completed, data.debut) < Friends.MILESTONES[-1]:
 			return false
 	var id: int = data.order[pos]
