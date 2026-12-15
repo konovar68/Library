@@ -4,6 +4,7 @@ const Catalog = preload("res://catalog.gd")
 const Schedule = preload("res://schedule.gd")
 const Night = preload("res://night.gd")
 const Weather = preload("res://weather.gd")
+const Friends = preload("res://friends.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -32,6 +33,14 @@ var line := Line.REQUEST
 var selected := -1
 var last_try := -1
 var decor := -1
+var framed := -1
+
+func visits(index: int) -> int:
+	return Friends.visits(index, week, order, (day - 1) * Schedule.PER_DAY + issued)
+
+func hang(index: int) -> void:
+	if index >= 0 and index < Friends.PORTRAITS.size() and visits(index) >= Friends.MILESTONES[-1]:
+		framed = -1 if index == framed else index
 
 var reader: Dictionary:
 	get: return visit(visitor)
@@ -174,7 +183,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 6, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 7, "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -221,8 +230,12 @@ func restore(path: String) -> bool:
 	if data.get("version") == 5:
 		data.version = 6
 		data.weather = Weather.new().snapshot()
+	if data.get("version") == 6:
+		data.version = 7
+		data.framed = -1
 	if not valid(data):
 		return false
+	framed = data.framed
 	weather.restore(data.weather)
 	bookmarks = data.bookmarks
 	hiding_place = data.hiding_place
@@ -255,7 +268,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order):
 		return false
-	if data.version != 6 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 7 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false
@@ -281,6 +294,12 @@ func valid(data: Dictionary) -> bool:
 	if data.stage in [Stage.REQUEST, Stage.THANKS] and data.decor != -1:
 		return false
 	var pos: int = (data.day - 1) * Schedule.PER_DAY + data.visitor
+	if data.framed < -1 or data.framed >= Friends.PORTRAITS.size():
+		return false
+	if data.framed >= 0:
+		var completed := pos + int(data.stage != Stage.REQUEST)
+		if Friends.visits(data.framed, data.week, data.order, completed) < Friends.MILESTONES[-1]:
+			return false
 	var id: int = data.order[pos]
 	var person := Schedule.person(id) if data.week == 1 else Night.person(id, data.week, pos)
 	for index in [data.selected, data.last_try]:

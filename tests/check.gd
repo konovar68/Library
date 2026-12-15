@@ -4,6 +4,7 @@ const Story = preload("res://story.gd")
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
+const Friends = Story.Friends
 const Weather = Story.Weather
 const WeatherEffect = preload("res://weather_effect.gd")
 const Ginger = preload("res://ginger.gd")
@@ -128,6 +129,119 @@ func check_reset() -> void:
 	expected.weather.erase("forecast")
 	check(data == expected, "initial state")
 
+func check_friend_progress() -> void:
+	var s := Story.new()
+	var counts := [0, 0, 0, 0, 0, 0]
+	for i in 6:
+		check(Friends.person(i).portrait == Friends.PORTRAITS[i], "friend reference")
+	for week in range(1, 5):
+		for day in range(1, 8):
+			for i in 3:
+				var index := Friends.PORTRAITS.find(s.reader.portrait)
+				var option: int = s.reader.options.find(s.reader.answer)
+				s.choose((option + 1) % 3)
+				s.give()
+				for j in 6:
+					check(s.visits(j) == counts[j], "wrong book doesn't change trust")
+				s.choose(option)
+				s.give()
+				s.give()
+				if index != -1:
+					counts[index] += 1
+				if day == 3 and i == 1 and week <= 2:
+					check_07_save(s, counts)
+				for j in 6:
+					check(s.visits(j) == counts[j], "single recommendation per visit")
+				s.advance()
+				s.skip_search()
+			s.preview(0)
+			s.buy()
+			s.advance()
+			if week == 1 and day == 1:
+				s.advance()
+		for j in 6:
+			check(s.visits(j) == counts[j], "weekly trust")
+			check(Friends.level(s.visits(j)) == (2 if week == 1 else 3), "level at week end")
+		if week < 4:
+			s.next_week()
+	check_07_save(s, counts)
+	var fresh := Story.new()
+	fresh.hang(1)
+	check(fresh.framed == -1, "cannot display locked gift")
+	var bad := fresh.snapshot()
+	bad.framed = 1
+	check(not fresh.valid(bad), "reject unearned gift")
+
+func check_07_save(s, counts: Array) -> void:
+	var old: Dictionary = s.snapshot()
+	old.version = 6
+	old.erase("framed")
+	var file := ConfigFile.new()
+	file.set_value("game", "shift", old)
+	file.save(save_path)
+	var restored := Story.new()
+	check(restored.restore(save_path) and restored.snapshot() == s.snapshot(), "0.7.0 save")
+	for j in 6:
+		check(restored.visits(j) == counts[j], "recover old trust")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
+func check_friend_list() -> void:
+	var before = game.story.snapshot()
+	press("Меню")
+	press("Друзья")
+	await capture("NoFriends")
+	press("Соня")
+	press("Подарок")
+	await capture("Locked")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game.friends.opened and game.friends.index == -1, "back to friends")
+	press("К меню")
+	press("Продолжить")
+	check(game.story.snapshot() == before, "browsing never advances game")
+
+func check_letters() -> void:
+	press("Меню")
+	press("Друзья")
+	await capture("Friends")
+	for i in 6:
+		press(Friends.person(i).name)
+		check(game.friends.chapter == 1, "story unlocked in week one")
+		await capture("Story%d" % i)
+		press("Знакомство")
+		await capture("Letter%d" % i)
+		press("К друзьям")
+	press("К меню")
+	press("Продолжить")
+
+func check_gallery() -> void:
+	press("Меню")
+	press("Друзья")
+	await capture("AllFriends")
+	for i in 6:
+		press(Friends.person(i).name)
+		check(game.friends.chapter == 2, "gift unlocked")
+		await capture("Painting%d" % i)
+		press("Повесить в зале")
+		check(game.story.framed == i and game.story.valid(game.story.snapshot()), "hang picture")
+		if i == 0:
+			press("Снять картину")
+			check(game.story.framed == -1, "remove picture")
+			press("Повесить в зале")
+		press("К друзьям")
+	press("К меню")
+	press("Продолжить")
+	reload_game()
+	check(game.story.framed == 5, "framed gift persists")
+	press("Меню")
+	press("Читальный зал")
+	await capture("PaintingCollection")
+	press("К меню")
+	press("Продолжить")
+	press("В зал")
+	check(game.page.has_node("FriendGift"), "picture in hall")
+	await capture("DecoratedHall")
+	press("На вечер")
+
 func check_paths() -> void:
 	for mask in 128:
 		var s := Story.new()
@@ -184,6 +298,7 @@ func check_forecast() -> void:
 	var old := s.snapshot()
 	old.erase("weather")
 	old.version = 5
+	old.erase("framed")
 	var file := ConfigFile.new()
 	file.set_value("game", "shift", old)
 	file.save(save_path)
@@ -191,7 +306,8 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 6
+	old.version = 7
+	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
@@ -408,6 +524,10 @@ func check_nights() -> void:
 			press("На ночную встречу" if day == 7 else "На следующее утро")
 		check(game.story.bookmarks == (0 if week == 2 else 7), "skip, recover and retain")
 		check(game.story.stage == Stage.FINAL and game.story.portrait_count() == 7, "night finale")
+		if week == 2:
+			await check_gallery()
+		else:
+			check(game.story.framed == 5, "gift stays across weeks")
 		await capture("NightFinal%d" % week)
 		press("Меню")
 		press("Альбом гостей · 7/7")
@@ -432,7 +552,9 @@ func run() -> void:
 	check_paths()
 	check_cat_save()
 	check_forecast()
+	check_friend_progress()
 	launch()
+	await check_friend_list()
 	reload_game()
 	check(game.sound.music.playing and game.sound.music.stream.loop, "loop music")
 	press("Меню")
@@ -498,6 +620,13 @@ func run() -> void:
 			check(game.story.stars == i + 1 and game.story.selected == -1, "no double award or early purchase")
 			reload_game()
 			await capture("Thanks" + id)
+			if day == 1 and i == 0:
+				var prev = game.story.snapshot()
+				press("Дружба · " + person.name)
+				check(game.friends.chapter == 0, "first heart unlock")
+				await capture("FirstFriend")
+				press("К стойке")
+				check(not game.friends.opened and game.story.snapshot() == prev, "return to reader")
 			press("Итоги смены" if i == 2 else "Следующий читатель")
 			if game.story.hiding_place >= 0:
 				await check_search(day)
@@ -543,6 +672,7 @@ func run() -> void:
 		press("Продолжить")
 	check(game.story.stage == Stage.FINAL, "concert")
 	await capture("Concert")
+	await check_letters()
 	await check_nights()
 	press("В зал")
 	reload_game()

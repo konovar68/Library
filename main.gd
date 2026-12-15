@@ -10,6 +10,8 @@ const Weather = Story.Weather
 const WeatherEffect = preload("res://weather_effect.gd")
 const View = Weather.View
 const Ginger = preload("res://ginger.gd")
+const Friends = Story.Friends
+var friends := preload("res://friend_panel.gd").new()
 var hideout := false
 var bookmark_index := -1
 var found := -1
@@ -164,7 +166,7 @@ func reaction(portrait: int) -> AtlasTexture:
 func picture(texture: Texture2D, rect: Rect2) -> void:
 	var image := TextureRect.new()
 	image.texture = texture
-	if texture is AtlasTexture:
+	if texture is AtlasTexture or texture == preload("res://assets/sonya.png"):
 		image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -202,7 +204,9 @@ func render() -> void:
 		scene = NIGHT_FINALE if story.week > 1 else 8
 	elif room or (story.stage == Stage.SHOP and furnished):
 		scene = 3 + story.item_index(1) % 2
-	if album_open:
+	if friends.opened:
+		scene = Friends.PORTRAITS[friends.index] if friends.index >= 0 else (3 + story.item_index(1) % 2)
+	elif album_open:
 		scene = NIGHT_LIBRARY if album_index < 0 else Night.FIRST_PORTRAIT + album_index
 	elif settings and (story.week > 1 or story.day > 1):
 		scene = 3 + story.item_index(1) % 2
@@ -214,7 +218,7 @@ func render() -> void:
 		art = Weather.art(story.sky)
 	elif window:
 		art = Weather.art(story.sky, 2 if story.weather.retry and story.weather.selected < 0 else 1)
-	elif not settings and story.mood != Story.Mood.HAPPY:
+	elif not settings and not friends.opened and story.mood != Story.Mood.HAPPY:
 		art = reaction(scene)
 	var cat_scene := hideout or (not settings and (story.hiding_place >= 0 or found >= 0))
 	if cat_scene:
@@ -240,6 +244,9 @@ func render() -> void:
 		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
 	if window:
 		draw_window(center, top, bottom, shelf, card_h)
+		return
+	if friends.opened:
+		friends.draw(self, center, top, bottom)
 		return
 
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
@@ -282,6 +289,9 @@ func render() -> void:
 		draw_ending(center, top, bottom)
 		return
 
+	var friend_id := Friends.PORTRAITS.find(story.reader.portrait)
+	if friend_id >= 0:
+		friends.badge(self, friend_id, 252 if story.week > 1 else 232)
 	var reading := story.selected >= 0
 	var speaker: String = story.reader.name
 	var speech: String = story.speech
@@ -304,6 +314,11 @@ func render() -> void:
 		prompt = "Попробуйте другую книгу"
 	elif story.stage == Stage.THANKS:
 		prompt = "Книга выдана  ·  +1 звезда"
+		if friend_id >= 0:
+			var total := story.visits(friend_id)
+			var news := {1: "Знакомство", 3: "Новая история", 5: "Подарок для зала"}
+			if news.has(total):
+				prompt = news[total] + "  ·  Нажмите на сердце"
 	if story.guest_id >= 0 and not reading:
 		if story.stage == Stage.THANKS:
 			prompt = {2: "В альбоме новый портрет!", 3: "В альбоме открыт секрет!"}.get(story.week, "Ночной гость  ·  +1 звезда")
@@ -502,6 +517,16 @@ func draw_room(w: float, desk: float, count: int) -> void:
 		if number == 5:
 			box(page, Rect2(rect.get_center().x - 1, 0, 2, rect.position.y + 2), Color("#e0ae61"))
 		ornament(Catalog.DECOR[story.item_index(number)].image, rect)
+	if story.framed >= 0:
+		var side := minf(131, base * 0.26)
+		var center := Vector2(w / 2 - width * 0.195, base * 0.72)
+		var rect := Rect2(center - Vector2.ONE * side / 2, Vector2.ONE * side)
+		var cord := Line2D.new()
+		cord.points = PackedVector2Array([rect.position, center - Vector2(0, side * 0.72), rect.position + Vector2(side, 0)])
+		cord.width = 3
+		cord.default_color = HONEY
+		page.add_child(cord)
+		friends.frame(self, rect, story.framed)
 
 func draw_collection(cx: float, cy: float, count: int) -> void:
 	var items := PackedStringArray()
@@ -511,7 +536,12 @@ func draw_collection(cx: float, cy: float, count: int) -> void:
 	var summary := "  ·  ".join(items) if count else "После смены выберите первое украшение за три звезды."
 	caption(page, Rect2(cx - 270, cy - 80, 540, 173), summary, 28, INK)
 	if count > 0 and (story.week > 1 or story.day > 1 or story.stage in [Stage.MORNING, Stage.MEMORY]):
-		picture(preload("res://assets/boat.svg"), Rect2(cx - 58, cy + 89, 116, 58))
+		var boat_x := cx - 58
+		if story.framed >= 0:
+			boat_x = cx - 245
+			var title: String = Friends.LETTERS[story.framed][0]
+			caption(page, Rect2(cx - 129, cy + 88, 392, 64), "«%s»" % title, 26, TEAL, true)
+		picture(preload("res://assets/boat.svg"), Rect2(boat_x, cy + 89, 116, 58))
 
 func draw_menu(cx: float, top: float, bottom: float) -> void:
 	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
@@ -527,7 +557,8 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 		var text := ("Музыка" if i == 0 else "Звуки") + (" · вкл" if enabled else " · выкл")
 		action_button(cx - 300 + i * 308, y + 61, 292, text, toggle_sound.bind(i), not enabled)
 	action_button(cx - 285, y + 169, 570, "Мелодия · " + sound.TITLES[story.track], change_track, true)
-	action_button(cx - 285, y + 277, 570, "Читальный зал", show_collection)
+	action_button(cx - 300, y + 277, 342, "Читальный зал", show_collection)
+	action_button(cx + 58, y + 277, 242, "Друзья", friends.show_list)
 	action_button(cx - 285, y + 385, 570, "Тайник Рыжика · %d/7" % story.bookmarks, open_hideout)
 	action_button(cx - 285, y + 493, 570, "Альбом гостей · %d/7" % story.portrait_count(), open_album)
 	action_button(cx - 285, bottom, 570, "Продолжить", toggle_menu)
@@ -614,7 +645,9 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if story.weather.view != View.CLOSED:
+		if friends.opened:
+			friends.back()
+		elif story.weather.view != View.CLOSED:
 			story.weather.back()
 			persist()
 		elif bookmark_index >= 0:
