@@ -45,6 +45,22 @@ func capture(id: String) -> void:
 	for button in game.page.find_children("*", "Button", true, false):
 		check(Rect2(Vector2.ZERO, game.size).encloses(button.get_global_rect()), "outside viewport")
 
+func check_hall(day: int) -> void:
+	var decor := {}
+	for image in game.page.find_children("*", "TextureRect", true, false):
+		for number in range(2, day + 1):
+			if image.texture == Catalog.DECOR[game.story.item_index(number)].image:
+				decor[number] = image.get_global_rect()
+				if number in [2, 3]:
+					check(image.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED, "keep decor proportions")
+	check(decor.size() == day - 1, "all purchased items visible")
+	if day >= 3 and decor.has(3):
+		for button in game.page.find_children("*", "Button", true, false):
+			if button.accessibility_name == "К окну":
+				check(not decor[3].intersects(button.get_global_rect()), "wall decor clear of weather")
+		if decor.has(6):
+			check(not decor[3].intersects(decor[6]), "wall decor clear of candles and kettle")
+
 func press(value: String) -> void:
 	for button in game.page.find_children("*", "Button", true, false):
 		if button.accessibility_name == value:
@@ -793,6 +809,7 @@ func run() -> void:
 			check(game.story.stage == Stage.HALL and game.story.decor == i and game.story.stars == 0, "only one purchase")
 			reload_game()
 			await capture("Hall%d_%d" % [day, i])
+			check_hall(day)
 		press("На вечер чтений" if day == 7 else "На следующее утро")
 		reload_game()
 		if day == 1:

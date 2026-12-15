@@ -487,6 +487,8 @@ func draw_shop(cx: float, cy: float, bottom: float) -> void:
 		else:
 			box(page, Rect2(x + 10, cy - 159, 275, 183), Color("#5d3525"), 12)
 			var art := Rect2(x + 72, cy - 155, 150, 170)
+			if entry.image is AtlasTexture:
+				art = Rect2(x + 36, cy - 151, 223, 167)
 			ornament(entry.image, art)
 		caption(page, Rect2(x, cy + 24, 295, 72), entry.name, 31, PAPER if active else INK, true)
 		touch(page, rect, entry.name, story.preview.bind(i))
@@ -506,7 +508,7 @@ func ornament(texture: Texture2D, rect: Rect2) -> void:
 	if texture is AtlasTexture:
 		image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_SCALE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if texture is AtlasTexture else TextureRect.STRETCH_SCALE
 	image.position = rect.position
 	image.size = rect.size
 	image.mouse_filter = MOUSE_FILTER_IGNORE
@@ -515,18 +517,30 @@ func ornament(texture: Texture2D, rect: Rect2) -> void:
 func draw_room(w: float, desk: float, count: int) -> void:
 	var base := desk * 0.94
 	var width := minf(w, 720)
+	# Оставляем место под кнопкой погоды, даже на коротком экране.
+	var wall_top := maxf(215, base * 0.325)
+	var wall_bottom := minf(wall_top + 128, base * 0.74)
+	var floor_top := maxf(base * 0.68, wall_bottom + 8)
 	var slots := [
-		Rect2(0.06, 0.65, 0.19, 0.36), Rect2(0.77, 0.29, 0.17, 0.29),
-		Rect2(0, 0, 1, 0.70), Rect2(0.16, 0.25, 0.15, 0.37),
-		Rect2(0.77, 0.68, 0.19, 0.32), Rect2(0.26, 0.88, 0.48, 0.22),
+		Rect2(width * 0.01, base * 0.60, width * 0.205, base * 0.43),
+		Rect2(width * 0.79, wall_top, width * 0.19, wall_bottom - wall_top),
+		Rect2(0, 0, width, base * 0.70),
+		Rect2(width * 0.16, base * 0.25, width * 0.15, base * 0.37),
+		Rect2(width * 0.77, floor_top, width * 0.19, base * 1.02 - floor_top),
+		Rect2(width * 0.26, base * 0.88, width * 0.48, base * 0.22),
 	]
 	for number in range(2, count + 1):
-		var slot: Rect2 = slots[number - 2]
-		var scale_to := Vector2(width, base)
-		var rect := Rect2(slot.position * scale_to + Vector2((w - width) / 2, 0), slot.size * scale_to)
+		var rect: Rect2 = slots[number - 2]
+		rect.position.x += (w - width) / 2
+		var art: Texture2D = Catalog.DECOR[story.item_index(number)].image
+		if number == 2:
+			# Нижний край горшка остаётся на полу при любой высоте экрана.
+			var height := minf(rect.size.y, rect.size.x * art.get_height() / art.get_width())
+			rect.position.y = rect.end.y - height
+			rect.size.y = height
 		if number == 5:
 			box(page, Rect2(rect.get_center().x - 1, 0, 2, rect.position.y + 2), Color("#e0ae61"))
-		ornament(Catalog.DECOR[story.item_index(number)].image, rect)
+		ornament(art, rect)
 	if story.framed >= 0:
 		var side := minf(131, base * 0.26)
 		var center := Vector2(w / 2 - width * 0.195, base * 0.72)
