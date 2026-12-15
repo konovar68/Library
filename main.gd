@@ -1,5 +1,6 @@
 extends Control
 
+const HallFloor = preload("res://hall_floor.gd")
 const Catalog = preload("res://catalog.gd")
 const WEEK = preload("res://assets/week.png")
 const SHIFT = preload("res://assets/shift.png")
@@ -229,15 +230,25 @@ func render() -> void:
 	var cat_scene := hideout or (not settings and (story.hiding_place >= 0 or found >= 0))
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
-	picture(art, Rect2(0, 0, w, desk + 26))
+	var hall := not inside and not window and not cat_scene and not panorama and scene in [3, 4]
+	if hall:
+		var drawn := art.get_size() * maxf(w / art.get_width(), desk / art.get_height())
+		# В зале с торшером Рыжик спит справа. Оставляем ему место у столика.
+		var anchor := 0.63 if scene == 3 else 0.5
+		var frame := Rect2((w - drawn.x) * anchor, desk - drawn.y, drawn.x, drawn.y)
+		picture(art, frame)
+		var count := Story.DAYS if story.week > 1 else (story.day if story.decor >= 0 else story.day - 1)
+		if count == Story.DAYS:
+			HallFloor.lay(self, Catalog.DECOR[story.item_index(7)].image, art, frame, scene == 3)
+		draw_room(w, desk, count)
+	else:
+		picture(art, Rect2(0, 0, w, desk + 26))
 	if panorama:
 		# Область стекла с учётом обрезки иллюстрации по высоте или ширине.
 		var frame := Vector2(w, desk + 26)
 		var drawn := art.get_size() * maxf(w / art.get_width(), frame.y / art.get_height())
 		var glass := Rect2((frame - drawn) / 2 + drawn * Vector2(0.25, 0), drawn * Vector2(0.71, 0.855))
 		page.add_child(WeatherEffect.new(story.sky, glass.intersection(Rect2(Vector2.ZERO, frame))))
-	if not inside and not window and not cat_scene and scene in [3, 4]:
-		draw_room(w, desk, Story.DAYS if story.week > 1 else (story.day if story.decor >= 0 else story.day - 1))
 	for i in ceili((h - desk) / 95):
 		var y := desk + i * 95
 		box(page, Rect2(0, y, w, 92), Color("#914f30") if i % 2 else Color("#84452b"))
@@ -432,7 +443,7 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 	var area_bottom := bottom - 65
 	var cy := (area_top + area_bottom) / 2
 	if confirming_reset:
-		picture(preload("res://assets/boat.svg"), Rect2(cx - 132, cy - 66, 264, 132))
+		ornament(preload("res://assets/boat.png"), Rect2(cx - 132, cy - 66, 264, 132))
 		action_button(cx + 14, bottom, 304, "Отмена", cancel_reset)
 		action_button(cx - 318, bottom, 304, "Заново", restart, true)
 	elif story.stage in [Stage.FINAL, Stage.GALLERY]:
@@ -453,12 +464,12 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 	elif story.stage == Stage.SHOP:
 		draw_shop(cx, cy, bottom)
 	elif story.stage == Stage.MEMORY:
-		picture(preload("res://assets/boat.svg"), Rect2(cx - 111, cy - 148, 222, 111))
+		ornament(preload("res://assets/boat.png"), Rect2(cx - 111, cy - 148, 222, 111))
 		caption(page, Rect2(cx - 300, cy - 12, 600, 112), item.name + " и кораблик Сони", 31, TEAL, true)
 		action_button(cx - 317, bottom, 300, "К Соне", story.toggle_hall)
 		action_button(cx + 17, bottom, 300, "К стойке", story.advance)
 	elif story.stage == Stage.MORNING:
-		picture(preload("res://assets/boat.svg"), Rect2(cx - 147, cy - 170, 294, 147))
+		ornament(preload("res://assets/boat.png"), Rect2(cx - 147, cy - 170, 294, 147))
 		caption(page, Rect2(cx - 310, cy - 28, 620, 75), "Бумажный кораблик", 32, TEAL, true)
 		caption(page, Rect2(cx - 281, cy + 47, 562, 125), "Подарок Сони останется в зале. Первая смена пройдена!", 28, INK)
 		action_button(cx - 317, bottom, 300, "В зал", story.toggle_hall)
@@ -486,10 +497,20 @@ func draw_shop(cx: float, cy: float, bottom: float) -> void:
 			picture(illustration(3 + i), Rect2(x + 10, cy - 159, 275, 183))
 		else:
 			box(page, Rect2(x + 10, cy - 159, 275, 183), Color("#5d3525"), 12)
-			var art := Rect2(x + 72, cy - 155, 150, 170)
-			if entry.image is AtlasTexture:
-				art = Rect2(x + 36, cy - 151, 223, 167)
-			ornament(entry.image, art)
+			var preview := Rect2(x + 17, cy - 151, 261, 167)
+			if story.day == 4:
+				# Крупный план середины гирлянды, целиком она видна в зале.
+				var detail: AtlasTexture = entry.image.duplicate()
+				if i == 0:
+					detail.region = Rect2(406, 161, 380, 122)
+				else:
+					detail.region = Rect2(389, 435, 417, 155)
+				ornament(detail, preview)
+			elif story.day == 7:
+				# В магазине показываем узор ковра под более высоким углом.
+				ornament(entry.image, preview.grow_individual(0, -23, 0, -23), true)
+			else:
+				ornament(entry.image, preview)
 		caption(page, Rect2(x, cy + 24, 295, 72), entry.name, 31, PAPER if active else INK, true)
 		touch(page, rect, entry.name, story.preview.bind(i))
 	caption(page, Rect2(cx - 300, cy + 113, 600, 65), "Стоимость  ·  %d звезды" % Story.PRICE, 29, INK, true)
@@ -502,13 +523,12 @@ func draw_shop(cx: float, cy: float, bottom: float) -> void:
 		verb = "Оставить" if ((story.choices >> (story.day - 1)) & 1) == story.decor else "Заменить"
 	action_button(cx - 317, bottom, 634, verb + " · " + title, story.buy)
 
-func ornament(texture: Texture2D, rect: Rect2) -> void:
+func ornament(texture: Texture2D, rect: Rect2, project_on_floor := false) -> void:
 	var image := TextureRect.new()
 	image.texture = texture
-	if texture is AtlasTexture:
-		image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if project_on_floor else TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if texture is AtlasTexture else TextureRect.STRETCH_SCALE
+	image.stretch_mode = TextureRect.STRETCH_SCALE if project_on_floor else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.position = rect.position
 	image.size = rect.size
 	image.mouse_filter = MOUSE_FILTER_IGNORE
@@ -524,22 +544,26 @@ func draw_room(w: float, desk: float, count: int) -> void:
 	var slots := [
 		Rect2(width * 0.01, base * 0.60, width * 0.205, base * 0.43),
 		Rect2(width * 0.79, wall_top, width * 0.19, wall_bottom - wall_top),
-		Rect2(0, 0, width, base * 0.70),
-		Rect2(width * 0.16, base * 0.25, width * 0.15, base * 0.37),
-		Rect2(width * 0.77, floor_top, width * 0.19, base * 1.02 - floor_top),
-		Rect2(width * 0.26, base * 0.88, width * 0.48, base * 0.22),
+		Rect2(0, -26, width, 134),
+		Rect2(width * 0.165, base * 0.27, width * 0.14, base * 0.24),
+		Rect2(width * 0.80, floor_top, width * 0.19, base * 1.02 - floor_top),
 	]
-	for number in range(2, count + 1):
+	for number in range(2, mini(count + 1, slots.size() + 2)):
 		var rect: Rect2 = slots[number - 2]
 		rect.position.x += (w - width) / 2
 		var art: Texture2D = Catalog.DECOR[story.item_index(number)].image
-		if number == 2:
-			# Нижний край горшка остаётся на полу при любой высоте экрана.
-			var height := minf(rect.size.y, rect.size.x * art.get_height() / art.get_width())
+		# Учитываем высоту самого рисунка при привязке к полу или подвесу.
+		var height := minf(rect.size.y, rect.size.x * art.get_height() / art.get_width())
+		if number in [2, 6]:
 			rect.position.y = rect.end.y - height
-			rect.size.y = height
+		elif number in [3, 5]:
+			rect.position.y += (rect.size.y - height) / 2
 		if number == 5:
-			box(page, Rect2(rect.get_center().x - 1, 0, 2, rect.position.y + 2), Color("#e0ae61"))
+			var crane := art == preload("res://assets/paper_crane.tres")
+			var loop := Vector2(0.52, 0.33) if crane else Vector2(0.5, 0.06)
+			var hook := rect.position + Vector2(rect.size.x * loop.x, height * loop.y)
+			box(page, Rect2(hook.x - 1, 0, 2, hook.y), Color("#e0ae61"))
+		rect.size.y = height
 		ornament(art, rect)
 	if story.framed >= 0:
 		var side := minf(131, base * 0.26)
@@ -565,7 +589,7 @@ func draw_collection(cx: float, cy: float, count: int) -> void:
 			boat_x = cx - 245
 			var title: String = Friends.LETTERS[story.framed][0]
 			caption(page, Rect2(cx - 129, cy + 88, 392, 64), "«%s»" % title, 26, TEAL, true)
-		picture(preload("res://assets/boat.svg"), Rect2(boat_x, cy + 89, 116, 58))
+		ornament(preload("res://assets/boat.png"), Rect2(boat_x, cy + 89, 116, 58))
 
 func draw_menu(cx: float, top: float, bottom: float) -> void:
 	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)

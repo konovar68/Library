@@ -145,14 +145,14 @@ const DECOR := [
 	{"name": "Пионы", "note": "Вера принесла пионы. Рыжик чихнул и пересел к окну.", "image": preload("res://assets/peonies.tres")},
 	{"name": "Часы", "note": "По тиканью часов Тимур отбивает такт.", "image": preload("res://assets/wall_clock.tres")},
 	{"name": "Пейзаж", "note": "На стене теперь горы. Костя уже выбрал вершину для похода.", "image": preload("res://assets/landscape.tres")},
-	{"name": "Огоньки", "note": "В окне зажглись тёплые огоньки. Видно даже с другого берега!", "image": preload("res://assets/decor4.svg")},
-	{"name": "Флажки", "note": "Флажки шуршат, когда кто-то открывает дверь.", "image": preload("res://assets/decor5.svg")},
-	{"name": "Звезда", "note": "Соне эта звезда напоминает про дедушкин маяк.", "image": preload("res://assets/decor6.svg")},
-	{"name": "Журавлик", "note": "Журавлик кружится на нитке, будто вот-вот взлетит.", "image": preload("res://assets/decor7.svg")},
-	{"name": "Чайник", "note": "Чайник тихонько поёт. Мира уже достаёт чашки.", "image": preload("res://assets/decor8.svg")},
-	{"name": "Свечи", "note": "При свете свечей тени на стене превращаются в сказочных зверей.", "image": preload("res://assets/decor9.svg")},
-	{"name": "Мята", "note": "Мятный коврик лёг у окна. Гости уже собираются на чтения.", "image": preload("res://assets/decor10.svg")},
-	{"name": "Рубин", "note": "Рубиновый коврик напоминает театральную дорожку. Пора начинать!", "image": preload("res://assets/decor11.svg")},
+	{"name": "Огоньки", "note": "В окне зажглись тёплые огоньки. Видно даже с другого берега!", "image": preload("res://assets/fairy_lights.tres")},
+	{"name": "Флажки", "note": "Флажки шуршат, когда кто-то открывает дверь.", "image": preload("res://assets/bunting.tres")},
+	{"name": "Звезда", "note": "Соне эта звезда напоминает про дедушкин маяк.", "image": preload("res://assets/star_pendant.tres")},
+	{"name": "Журавлик", "note": "Журавлик кружится на нитке, будто вот-вот взлетит.", "image": preload("res://assets/paper_crane.tres")},
+	{"name": "Чайник", "note": "Чайник тихонько поёт. Мира уже достаёт чашки.", "image": preload("res://assets/teapot.tres")},
+	{"name": "Свечи", "note": "При свете свечей тени на стене превращаются в сказочных зверей.", "image": preload("res://assets/candles.tres")},
+	{"name": "Мята", "note": "Мятный коврик лёг у окна. Гости уже собираются на чтения.", "image": preload("res://assets/mint_rug.tres")},
+	{"name": "Рубин", "note": "Рубиновый коврик напоминает театральную дорожку. Пора начинать!", "image": preload("res://assets/ruby_rug.tres")},
 ]
 
 const LATER_VISITS := [
