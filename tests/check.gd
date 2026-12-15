@@ -4,6 +4,7 @@ const Story = preload("res://story.gd")
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
+const Rooms = Story.Rooms
 const Friends = Story.Friends
 const Weather = Story.Weather
 const WeatherEffect = preload("res://weather_effect.gd")
@@ -32,6 +33,12 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
+	if game.expansion.opened:
+		var labels: Array = game.page.find_children("*", "Label", true, false)
+		for i in labels.size():
+			var rect: Rect2 = labels[i].get_global_rect()
+			for j in i:
+				check(not rect.intersects(labels[j].get_global_rect()), id + " overlapping text " + labels[i].text)
 	if game.page.has_node("Speech"):
 		var speech = game.page.get_node("Speech")
 		check(speech.position.y + speech.size.y <= game.page.get_node("Instruction").position.y - 12, id + " overflows")
@@ -306,7 +313,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 7
+	old.version = 8
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
@@ -542,6 +549,132 @@ func check_nights() -> void:
 		press("К меню")
 		press("Продолжить")
 
+func finish_day(s) -> void:
+	for i in 3:
+		s.choose(s.reader.options.find(s.reader.answer))
+		s.give()
+		s.advance()
+		s.skip_search()
+	s.preview(s.day % 2)
+	s.buy()
+
+func check_expansion() -> void:
+	var s := Story.new()
+	for i in Rooms.NAMES.size():
+		check(not s.rooms.purchase(i, s.shifts), "not enough stars")
+		check(not s.rooms.solve(i, 0, 0), "locked room")
+	check(s.savings == 0, "new bank")
+	press("Меню")
+	press("Расширение")
+	await capture("EmptyPlan")
+	press("Тайный архив")
+	await capture("Unaffordable")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game.expansion.index == -1, "leave preview")
+	press("К меню")
+	press("Продолжить")
+	check(game.story.shifts == 0, "browsing keeps day")
+	finish_day(s)
+	check(s.savings == 2 and s.stars == 0, "daily bonus")
+	s.save(save_path)
+	launch()
+	await capture("FirstBonus")
+	press("Расширение")
+	press("Детский уголок")
+	await capture("FirstOffer")
+	press("Открыть за 2 звезды")
+	check(game.story.savings == 0, "spend exact amount")
+	var rooms = game.story.rooms
+	check(not rooms.purchase(0, 1) and not rooms.purchase(3, 1), "no second charge or debt")
+	press("Рыжий лисёнок")
+	check(game.story.savings == 1 and not rooms.available(0), "first page")
+	reload_game()
+	check(not game.story.rooms.available(0), "same day after reload")
+	press("На следующее утро")
+	check(game.story.rooms.available(0) and game.story.savings == 1, "day two morning")
+	press("Меню")
+	press("Расширение")
+	press("Детский уголок")
+	press("Серп со звёздами")
+	press("К помещениям")
+	press("К меню")
+	press("Продолжить")
+	press("К стойке")
+	check(not game.story.rooms.available(0), "no extra reset at counter")
+
+	# Старое сохранение с двумя полными неделями и открытой на стойке книгой.
+	s.advance()
+	s.advance()
+	while s.week < 3:
+		finish_day(s)
+		s.advance()
+		if s.stage == Stage.FINAL:
+			s.next_week()
+	s.choose(1)
+	var old := s.snapshot()
+	old.version = 7
+	old.erase("rooms")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot() and game.story.savings == 28, "0.8.0 upgrade")
+	for day in 3:
+		var funds: int = game.story.savings
+		press("Меню")
+		press("Расширение")
+		await capture("Plan%d" % day)
+		for index in 4:
+			press(Rooms.NAMES[index])
+			if day == 0:
+				await capture("Offer%d" % index)
+				var price: int = Rooms.PRICES[index]
+				press("Открыть за %d %s" % [price, "звезды" if price < 5 else "звёзд"])
+				funds -= price
+				check(game.story.savings == funds, "room cost")
+			var entry: Array = Rooms.TASKS[index][day]
+			var key := "%d_%d" % [index, day]
+			await capture("Quest" + key)
+			press(entry[2][1 - entry[3]])
+			check(game.story.savings == funds and game.story.rooms.available(index), "retry is free")
+			await capture("HintRoom" + key)
+			press(entry[2][entry[3]])
+			funds += 1
+			check(game.story.savings == funds and not game.story.rooms.available(index), "page star")
+			check(not game.story.rooms.solve(index, day, entry[3]), "no repeated reward")
+			await capture("Page" + key)
+			press("К помещениям")
+		press("К меню")
+		press("Продолжить")
+		reload_game()
+		check(game.story.savings == funds and game.story.stars == 0, "money saved separately")
+		if day == 0:
+			check(game.story.selected == 1, "keep reader selection")
+			press("Назад")
+		if day < 2:
+			finish_day(game.story)
+			game.story.advance()
+			game.persist()
+			reload_game()
+	check(game.story.savings == 28 + 4 + 12 - 21, "bank reconciliation")
+	press("Меню")
+	press("Расширение")
+	await capture("CompletePlan")
+	press("Тайный архив")
+	press("Страница 1")
+	await capture("Reread")
+	check(not game.expansion.rewarded and game.story.savings == 23, "journal replay is free")
+	var bad = game.story.snapshot()
+	bad.rooms.progress[1] = 4
+	check(not game.story.valid(bad), "bad page count")
+	bad = game.story.snapshot()
+	bad.rooms.today = 16
+	check(not game.story.valid(bad), "bad daily flags")
+	var fresh := Story.new()
+	fresh.save(save_path)
+	launch()
+	check_reset()
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -554,6 +687,7 @@ func run() -> void:
 	check_forecast()
 	check_friend_progress()
 	launch()
+	await check_expansion()
 	await check_friend_list()
 	reload_game()
 	check(game.sound.music.playing and game.sound.music.stream.loop, "loop music")

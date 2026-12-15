@@ -12,6 +12,7 @@ const View = Weather.View
 const Ginger = preload("res://ginger.gd")
 const Friends = Story.Friends
 var friends := preload("res://friend_panel.gd").new()
+var expansion := preload("res://room_panel.gd").new()
 var hideout := false
 var bookmark_index := -1
 var found := -1
@@ -96,7 +97,7 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		var before := story.snapshot()
 		action.call()
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
-		sound.update(story, page_turned or before.effects != story.effects)
+		sound.update(story, page_turned or before.effects != story.effects or before.rooms.progress != story.rooms.progress)
 		if before != story.snapshot():
 			persist()
 		render()
@@ -204,7 +205,9 @@ func render() -> void:
 		scene = NIGHT_FINALE if story.week > 1 else 8
 	elif room or (story.stage == Stage.SHOP and furnished):
 		scene = 3 + story.item_index(1) % 2
-	if friends.opened:
+	if expansion.opened:
+		scene = 3 + story.item_index(1) % 2
+	elif friends.opened:
 		scene = Friends.PORTRAITS[friends.index] if friends.index >= 0 else (3 + story.item_index(1) % 2)
 	elif album_open:
 		scene = NIGHT_LIBRARY if album_index < 0 else Night.FIRST_PORTRAIT + album_index
@@ -214,7 +217,10 @@ func render() -> void:
 	var panorama := story.weather.view == View.WINDOW or (not settings and not arrival.is_stopped())
 	sound.listen(story.sky if story.effects and (panorama or window) else -1)
 	var art := illustration(scene)
-	if panorama:
+	var inside := expansion.opened and expansion.index >= 0
+	if inside:
+		art = Story.Rooms.interior(expansion.index)
+	elif panorama:
 		art = Weather.art(story.sky)
 	elif window:
 		art = Weather.art(story.sky, 2 if story.weather.retry and story.weather.selected < 0 else 1)
@@ -230,7 +236,7 @@ func render() -> void:
 		var drawn := art.get_size() * maxf(w / art.get_width(), frame.y / art.get_height())
 		var glass := Rect2((frame - drawn) / 2 + drawn * Vector2(0.25, 0), drawn * Vector2(0.71, 0.855))
 		page.add_child(WeatherEffect.new(story.sky, glass.intersection(Rect2(Vector2.ZERO, frame))))
-	if not window and not cat_scene and scene in [3, 4]:
+	if not inside and not window and not cat_scene and scene in [3, 4]:
 		draw_room(w, desk, Story.DAYS if story.week > 1 else (story.day if story.decor >= 0 else story.day - 1))
 	for i in ceili((h - desk) / 95):
 		var y := desk + i * 95
@@ -244,6 +250,9 @@ func render() -> void:
 		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
 	if window:
 		draw_window(center, top, bottom, shelf, card_h)
+		return
+	if expansion.opened:
+		expansion.draw(self, center, top, bottom)
 		return
 	if friends.opened:
 		friends.draw(self, center, top, bottom)
@@ -398,7 +407,7 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 		note = "Сохраните прежний предмет или замените его. Три звезды пойдут на уход за залом."
 	if confirming_reset:
 		heading = "Начать заново?"
-		note = "Начать с первой недели? Все портреты, закладки и украшения будут потеряны."
+		note = "Начать с первой недели? Весь прогресс, включая комнаты и коллекции, будет потерян."
 	elif story.stage == Stage.FINAL:
 		heading = "Вечер чтений"
 		note = "Костя читает, Тимур играет, а на стене плывёт кораблик Сони. Все шесть читателей снова вместе!"
@@ -455,13 +464,14 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 		action_button(cx - 317, bottom, 300, "В зал", story.toggle_hall)
 		action_button(cx + 17, bottom, 300, "К стойке", story.advance)
 	else:
-		caption(page, Rect2(cx - 290, cy - 161, 580, 68), "Книги за смену", 31, TEAL, true)
+		caption(page, Rect2(cx - 290, cy - 198, 580, 56), "Книги за смену", 31, TEAL, true)
 		for i in Catalog.READERS.size():
 			var person := story.visit(i)
 			var title: String = Catalog.BOOKS[person.answer].title.replace("\n", " ")
-			caption(page, Rect2(cx - 300, cy - 88 + i * 58, 600, 58), "%s  ·  «%s»" % [person.name, title], 27, INK)
+			caption(page, Rect2(cx - 300, cy - 142 + i * 53, 600, 53), "%s  ·  «%s»" % [person.name, title], 27, INK)
 		var purchase := "Покупка" if story.week == 1 else "В зале"
-		caption(page, Rect2(cx - 300, cy + 98, 600, 66), "%s  ·  %s за 3 звезды" % [purchase, item.name.to_lower()], 27, TEAL, true)
+		caption(page, Rect2(cx - 300, cy + 19, 600, 55), "%s  ·  %s за 3 звезды" % [purchase, item.name.to_lower()], 26, TEAL, true)
+		expansion.shortcut(self, cx, cy + 94, true)
 		var evening := "На вечер чтений" if story.week == 1 else "На ночную встречу"
 		action_button(cx - 306, bottom, 612, evening if story.day == Story.DAYS else "На следующее утро", story.advance)
 
@@ -551,7 +561,7 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 		action_button(cx - 285, bottom, 570, "К меню", close_panel)
 		return
 	var y := (top + bottom) / 2 - 303
-	caption(page, Rect2(cx - 295, y - 25, 590, 75), "Между полок", 36, INK, true)
+	expansion.shortcut(self, cx, y - 47)
 	for i in 2:
 		var enabled := story.music if i == 0 else story.effects
 		var text := ("Музыка" if i == 0 else "Звуки") + (" · вкл" if enabled else " · выкл")
@@ -645,7 +655,9 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if friends.opened:
+		if expansion.opened:
+			expansion.back()
+		elif friends.opened:
 			friends.back()
 		elif story.weather.view != View.CLOSED:
 			story.weather.back()
