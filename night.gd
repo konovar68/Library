@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Town = preload("res://town.gd")
 const Catalog = preload("res://catalog.gd")
 const FIRST_GUEST := 14
 const FIRST_PORTRAIT := 9
@@ -171,12 +172,23 @@ const NEIGHBORS := [
 		}],
 ]
 
-static func generate() -> PackedInt32Array:
+# wave = 0 сохраняет старую очередь. В первую неделю знакомства
+# новые читатели приходят по одному разу, в следующие — по два.
+static func generate(wave := 0) -> PackedInt32Array:
 	var people := []
 	for start in [0, 6, 12]:
 		var group := range(start, mini(start + 6, FIRST_GUEST))
-		group.shuffle()
-		if not people.is_empty() and NEIGHBORS[people[-1]][0] == NEIGHBORS[group[0]][0]:
+		if (start == 0 and wave > 0) or (start == 6 and wave > 1):
+			var first := group.slice(0, 3)
+			var second := group.slice(3)
+			first.shuffle()
+			second.shuffle()
+			group.clear()
+			for i in 3:
+				group.append_array([first[i], second[i]])
+		else:
+			group.shuffle()
+		if not people.is_empty() and portrait(people[-1], wave) == portrait(group[0], wave):
 			group.reverse()
 		people.append_array(group)
 	var guests := range(FIRST_GUEST, FIRST_GUEST + GUESTS.size())
@@ -185,17 +197,20 @@ static func generate() -> PackedInt32Array:
 	for i in GUESTS.size():
 		var today := [people[i * 2], people[i * 2 + 1], guests[i]]
 		today.shuffle()
-		if not result.is_empty() and portrait(result[-1]) == portrait(today[0]):
+		if not result.is_empty() and portrait(result[-1], wave) == portrait(today[0], wave):
 			today.reverse()
 		result.append_array(PackedInt32Array(today))
 	return result
 
-static func portrait(id: int) -> int:
+static func portrait(id: int, wave := 0) -> int:
 	if id >= FIRST_GUEST:
 		return FIRST_PORTRAIT + id - FIRST_GUEST
+	var slot := Town.SLOTS.find(id)
+	if slot >= 0 and slot < mini(wave, 2) * 3:
+		return Town.FIRST + slot % 3
 	return NEIGHBORS[id][0]
 
-static func valid(order: PackedInt32Array) -> bool:
+static func valid(order: PackedInt32Array, wave := 0) -> bool:
 	if order.size() != FIRST_GUEST + GUESTS.size():
 		return false
 	var seen := {}
@@ -203,23 +218,39 @@ static func valid(order: PackedInt32Array) -> bool:
 	for day in GUESTS.size():
 		var visitors := []
 		var guests := 0
+		var newcomers := 0
 		for i in 3:
 			var id := order[day * 3 + i]
 			if id < 0 or id >= order.size() or seen.has(id):
 				return false
+			if wave > 0 and id < FIRST_GUEST and floori(id / 6.0) != floori(day / 3.0):
+				return false
 			seen[id] = true
-			var face := portrait(id)
+			var face := portrait(id, wave)
 			if face in visitors or face == last:
 				return false
+			newcomers += int(face >= Town.FIRST)
 			last = face
 			visitors.append(face)
 			guests += int(id >= FIRST_GUEST)
-		if guests != 1:
+		if guests != 1 or newcomers != int(day < mini(wave, 2) * 3):
 			return false
 	return true
 
-static func person(id: int, week: int, position: int) -> Dictionary:
-	var face := portrait(id)
+static func person(id: int, week: int, position: int, wave := 0) -> Dictionary:
+	var face := portrait(id, wave)
+	if face >= Town.FIRST:
+		var index := face - Town.FIRST
+		var visit := 0 if wave == 1 else 1 + (wave - 2) * 2 + int(id >= 6)
+		var stories: Array = Town.STORIES[index]
+		var line: Array = stories[visit % stories.size()]
+		var options: Array = line[3].duplicate()
+		var replies: Array = line[4].duplicate()
+		for i in (position + week + id + index) % 3:
+			options.push_back(options.pop_front())
+			replies.push_back(replies.pop_front())
+		return {"name": Town.NAMES[index], "portrait": face, "request": line[0], "question": line[1],
+			"hint": line[2], "options": options, "answer": line[3][0], "surprise": line[3][1], "replies": replies}
 	var task: Dictionary
 	var name: String
 	if id >= FIRST_GUEST:
@@ -228,7 +259,12 @@ static func person(id: int, week: int, position: int) -> Dictionary:
 		task = guest.requests[week % 2]
 	else:
 		name = Catalog.READERS[face].name if face < 3 else Catalog.LATER_VISITS[face - 5].name
-		task = NEIGHBORS[id][1]
+		# Две группы по шесть просьб идут в одинаковом порядке по портретам.
+		# Когда остаётся один из двух визитов, чередуем просьбы по неделям.
+		var request_id := id
+		if wave >= 2 and id < 12 and (id >= 6) == (wave % 2 == 0):
+			request_id = (id + 6) % 12
+		task = NEIGHBORS[request_id][1]
 	var books: Array = task.books.duplicate()
 	var replies := [task.thanks, "Хм… " + task.hint, "Почти! " + task.hint]
 	for i in (position + week + id) % 3:

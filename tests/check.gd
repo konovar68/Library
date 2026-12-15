@@ -6,6 +6,7 @@ const Stage = Story.Stage
 const Night = Story.Night
 const Rooms = Story.Rooms
 const Friends = Story.Friends
+const Town = Night.Town
 const Weather = Story.Weather
 const WeatherEffect = preload("res://weather_effect.gd")
 const Ginger = preload("res://ginger.gd")
@@ -172,10 +173,10 @@ func check_reset() -> void:
 	expected.weather.erase("forecast")
 	check(data == expected, "initial state")
 
-func check_friend_progress() -> void:
+func check_friend_progress(legacy := false) -> void:
 	var s := Story.new()
-	var counts := [0, 0, 0, 0, 0, 0]
-	for i in 6:
+	var counts := [0, 0, 0, 0, 0, 0, 0, 0, 0]
+	for i in counts.size():
 		check(Friends.person(i).portrait == Friends.PORTRAITS[i], "friend reference")
 	for week in range(1, 5):
 		for day in range(1, 8):
@@ -184,16 +185,16 @@ func check_friend_progress() -> void:
 				var option: int = s.reader.options.find(s.reader.answer)
 				s.choose((option + 1) % 3)
 				s.give()
-				for j in 6:
+				for j in counts.size():
 					check(s.visits(j) == counts[j], "wrong book doesn't change trust")
 				s.choose(option)
 				s.give()
 				s.give()
 				if index != -1:
 					counts[index] += 1
-				if day == 3 and i == 1 and week <= 2:
+				if legacy and day == 3 and i == 1:
 					check_07_save(s, counts)
-				for j in 6:
+				for j in counts.size():
 					check(s.visits(j) == counts[j], "single recommendation per visit")
 				s.advance()
 				s.skip_search()
@@ -202,12 +203,18 @@ func check_friend_progress() -> void:
 			s.advance()
 			if week == 1 and day == 1:
 				s.advance()
-		for j in 6:
+		for j in counts.size():
 			check(s.visits(j) == counts[j], "weekly trust")
-			check(Friends.level(s.visits(j)) == (2 if week == 1 else 3), "level at week end")
+			if j < 6:
+				check(Friends.level(s.visits(j)) == (2 if week == 1 else 3), "level at week end")
+			else:
+				check(counts[j] == (0 if legacy else [0, 1, 3, 5][week - 1]), "new friend progress")
 		if week < 4:
+			if legacy:
+				s.debut = week + 2
 			s.next_week()
-	check_07_save(s, counts)
+	if legacy:
+		check_07_save(s, counts)
 	var fresh := Story.new()
 	fresh.hang(1)
 	check(fresh.framed == -1, "cannot display locked gift")
@@ -218,13 +225,14 @@ func check_friend_progress() -> void:
 func check_07_save(s, counts: Array) -> void:
 	var old: Dictionary = s.snapshot()
 	old.version = 6
+	old.erase("debut")
 	old.erase("framed")
 	var file := ConfigFile.new()
 	file.set_value("game", "shift", old)
 	file.save(save_path)
 	var restored := Story.new()
 	check(restored.restore(save_path) and restored.snapshot() == s.snapshot(), "0.7.0 save")
-	for j in 6:
+	for j in counts.size():
 		check(restored.visits(j) == counts[j], "recover old trust")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
@@ -301,6 +309,67 @@ func check_paths() -> void:
 				s.advance()
 		check(s.stage == Stage.FINAL and s.choices == mask and s.valid(s.snapshot()), "decor path %d" % mask)
 
+func check_town() -> void:
+	var painted := {}
+	var regular_requests := {}
+	for wave in range(1, 6):
+		for repeat in 40:
+			var order := Night.generate(wave)
+			check(Night.valid(order, wave), "new neighborhood schedule")
+			var daily := [0, 0, 0, 0, 0, 0, 0]
+			for pos in order.size():
+				var person := Night.person(order[pos], wave + 1, pos, wave)
+				if person.portrait < Town.FIRST:
+					if wave in [2, 3] and order[pos] < Night.FIRST_GUEST:
+						regular_requests[person.request] = person.portrait
+					continue
+				daily[floori(pos / 3.0)] += 1
+				check(person.options.count(person.answer) == 1 and person.options.size() == 3, "unique recommendation")
+				for id in person.options:
+					check(Catalog.BOOKS.has(id) and person.options.count(id) == 1, "available options")
+				if Catalog.BOOKS[person.answer].has("painting"):
+					painted[person.answer] = true
+			check(daily == ([1, 1, 1, 0, 0, 0, 0] if wave == 1 else [1, 1, 1, 1, 1, 1, 0]), "regular introductions")
+	check(painted.size() == 9, "all new books requested")
+	for entry in Night.NEIGHBORS:
+		check(regular_requests.get(entry[1].request) == entry[0], "regular readers keep their requests")
+	var swapped := Night.generate(2)
+	var early := swapped.find(0)
+	var late := swapped.find(9)
+	swapped[early] = 9
+	swapped[late] = 0
+	check(not Night.valid(swapped, 2), "requests out of sequence")
+	# Старое сохранение с уже выбранной книгой и картиной в зале.
+	var s := Story.new()
+	s.week = 8
+	s.debut = 9
+	s.order = Night.generate()
+	s.day = 3
+	s.framed = 4
+	s.choose(1)
+	var old := s.snapshot()
+	old.version = 8
+	old.erase("debut")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	var restored := Story.new()
+	check(restored.restore(save_path) and s.snapshot() == restored.snapshot(), "0.9.2 migration")
+	for pos in 21:
+		check(Night.person(restored.order[pos], restored.week, pos, restored.wave) == Night.person(s.order[pos], 8, pos), "old requests unchanged")
+	check(restored.visits(6) == 0, "no retroactive hearts")
+	var invalid := restored.snapshot()
+	invalid.debut = 10
+	check(not restored.valid(invalid), "invalid start week")
+	restored.choose(1)
+	while restored.stage != Stage.FINAL:
+		finish_day(restored)
+		restored.advance()
+	restored.next_week()
+	check(restored.wave == 1 and restored.framed == 4, "upgrade keeps gifts")
+	check(restored.visit(0).portrait >= Town.FIRST or restored.visit(1).portrait >= Town.FIRST or restored.visit(2).portrait >= Town.FIRST, "new reader after upgrade")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
 func check_later_schedules() -> void:
 	for i in 100:
 		var order := Night.generate()
@@ -334,6 +403,7 @@ func check_forecast() -> void:
 		check(not Weather.valid(bad, 2), "invalid weather field")
 	var s := Story.new()
 	s.stage = Stage.FINAL
+	s.debut = 3
 	s.next_week()
 	s.bookmarks = 4
 	s.album = 9
@@ -341,6 +411,7 @@ func check_forecast() -> void:
 	var old := s.snapshot()
 	old.erase("weather")
 	old.version = 5
+	old.erase("debut")
 	old.erase("framed")
 	var file := ConfigFile.new()
 	file.set_value("game", "shift", old)
@@ -349,7 +420,8 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 8
+	old.version = 9
+	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
@@ -420,12 +492,14 @@ func check_window(day: int) -> void:
 func check_cat_save() -> void:
 	var s := Story.new()
 	s.stage = Stage.FINAL
+	s.debut = 3
 	s.next_week()
 	s.album = 5
 	s.track = 1
 	s.choices = 73
 	var data := s.snapshot()
 	data.version = 4
+	data.erase("debut")
 	data.erase("bookmarks")
 	data.erase("hiding_place")
 	data.erase("weather")
@@ -499,6 +573,9 @@ func check_nights() -> void:
 	file.save(save_path)
 	launch()
 	check(game.story.week == 1 and game.story.stage == Stage.FINAL and game.story.order == old.order, "legacy concert")
+	await capture("Newcomers")
+	var labels := game.page.find_children("*", "Label", true, false) as Array
+	check(labels.any(func(label): return "Асю, Марка и Зою" in label.text), "upcoming readers announced")
 	press("Меню")
 	press("Альбом гостей · 0/7")
 	await capture("EmptyAlbum")
@@ -521,6 +598,14 @@ func check_nights() -> void:
 				var person = game.story.reader
 				var guest: int = game.story.guest_id
 				var magic := guest >= 0
+				var newcomer: bool = person.portrait >= Town.FIRST
+				if newcomer:
+					check(not magic, "new readers are not ghosts")
+					var name: String = person.name
+					await capture("Town%d" % week + name)
+					press("Дружба · " + name)
+					check(game.friends.index >= 6, "new friend shortcut")
+					press("К стойке")
 				if magic:
 					night_count += 1
 					seen.append(guest)
@@ -534,11 +619,18 @@ func check_nights() -> void:
 					if book != person.answer:
 						var album = game.story.album
 						press(Catalog.BOOKS[book].title)
+						if newcomer:
+							await capture("Cover" + book)
 						press("Выдать книгу")
+						if newcomer:
+							await capture("Mood%d" % game.story.mood + person.name)
 						check(game.story.album == album and game.story.stage == Stage.REQUEST, "no early reward")
 						if magic and week == 2:
 							await capture("Sad%d" % guest)
 				press(Catalog.BOOKS[person.answer].title)
+				if newcomer:
+					reload_game()
+					await capture("Cover" + person.answer)
 				press("Выдать книгу")
 				check(game.story.stage == Stage.THANKS and game.story.stars == i + 1, "late award")
 				if magic:
@@ -571,6 +663,23 @@ func check_nights() -> void:
 			await check_gallery()
 		else:
 			check(game.story.framed == 5, "gift stays across weeks")
+		if week == 4:
+			press("Меню")
+			press("Друзья")
+			await capture("NineFriends")
+			for i in range(6, 9):
+				press(Friends.person(i).name)
+				check(game.friends.chapter == 2, "fifth recommendation unlocks gift")
+				await capture("NewGift%d" % i)
+				press("Повесить в зале")
+				check(game.story.framed == i and game.story.valid(game.story.snapshot()), "new painting in hall")
+				press("История")
+				await capture("NewStory%d" % i)
+				press("К друзьям")
+			press("К меню")
+			press("Продолжить")
+			reload_game()
+			check(game.story.framed == 8, "new painting persists")
 		await capture("NightFinal%d" % week)
 		press("Меню")
 		press("Альбом гостей · 7/7")
@@ -641,6 +750,7 @@ func check_expansion() -> void:
 	# Старое сохранение с двумя полными неделями и открытой на стойке книгой.
 	s.advance()
 	s.advance()
+	s.debut = 4
 	while s.week < 3:
 		finish_day(s)
 		s.advance()
@@ -649,6 +759,7 @@ func check_expansion() -> void:
 	s.choose(1)
 	var old := s.snapshot()
 	old.version = 7
+	old.erase("debut")
 	old.erase("rooms")
 	var cfg := ConfigFile.new()
 	cfg.set_value("game", "shift", old)
@@ -722,6 +833,8 @@ func run() -> void:
 	check_cat_save()
 	check_forecast()
 	check_friend_progress()
+	check_friend_progress(true)
+	check_town()
 	launch()
 	await check_expansion()
 	await check_friend_list()

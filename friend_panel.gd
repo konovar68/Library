@@ -73,18 +73,17 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 		ui.action_button(cx - 285, bottom, 570, "К стойке" if shortcut else "К друзьям", back)
 
 func draw_list(ui, cx: float, cy: float) -> void:
-	ui.caption(ui.page, Rect2(cx - 296, cy - 271, 592, 92), "Откройте портрет. За пять удачных выдач читатель подарит картину.", 27, ui.INK)
 	for i in Friends.PORTRAITS.size():
 		var count: int = ui.story.visits(i)
 		var name: String = Friends.person(i).name
 		var x := cx - 297 + 201 * (i % 3)
-		var y := cy - 157 + 225 * floori(i / 3.0)
-		var card := Rect2(x, y, 191, 212)
+		var y := cy - 271 + 189 * floori(i / 3.0)
+		var card := Rect2(x, y, 191, 177)
 		ui.box(ui.page, card, ROSE if count else ui.VIOLET, 14, ui.HONEY, 4)
-		ui.picture(ui.illustration(Friends.PORTRAITS[i]), Rect2(x + 6, y + 6, 179, 118))
-		ui.caption(ui.page, Rect2(x, y + 124, 191, 46), name, 27, ui.PAPER, true)
+		ui.picture(ui.illustration(Friends.PORTRAITS[i]), Rect2(x + 6, y + 6, 179, 95))
+		ui.caption(ui.page, Rect2(x, y + 101, 191, 40), name, 27, ui.PAPER, true)
 		for j in 5:
-			heart(ui.page, Vector2(x + 36 + j * 30, y + 185), 11.5, BLUSH if j < count else Color("#452538"))
+			heart(ui.page, Vector2(x + 36 + j * 30, y + 154), 10.5, BLUSH if j < count else Color("#452538"))
 		if count >= Friends.MILESTONES[-1]:
 			ui.star(Vector2(x + 165, y + 28), 21)
 		ui.touch(ui.page, card, name, show_reader.bind(i, count))
@@ -103,6 +102,8 @@ func draw_letter(ui, cx: float, cy: float) -> void:
 	if level <= chapter:
 		var need: int = Friends.MILESTONES[chapter]
 		var line := "Подберите первую книгу, чтобы познакомиться."
+		if chapter == 0 and Friends.PORTRAITS[index] >= Friends.Town.FIRST and ui.story.wave == 0:
+			line = "Знакомство впереди! С начала недели %d в библиотеку придут Ася, Марк и Зоя." % ui.story.debut
 		if chapter > 0:
 			line = "История откроется после третьей книги." if need == 3 else "После пятой книги читатель подарит картину для зала."
 		ui.caption(ui.page, Rect2(cx - 263, cy - 35, 526, 190), line, 31, ui.INK)

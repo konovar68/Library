@@ -23,6 +23,10 @@ var weather := Weather.new()
 var sky: int:
 	get: return weather.forecast[day - 1]
 var week := 1
+# Неделя, с которой расписание включает Асю, Марка и Зою.
+var debut := 2
+var wave: int:
+	get: return maxi(0, week - debut + 1)
 var day := 1
 var track := 0
 # Семь портретов и семь историй за повторные встречи.
@@ -43,7 +47,7 @@ var decor := -1
 var framed := -1
 
 func visits(index: int) -> int:
-	return Friends.visits(index, week, order, (day - 1) * Schedule.PER_DAY + issued)
+	return Friends.visits(index, week, order, (day - 1) * Schedule.PER_DAY + issued, debut)
 
 func hang(index: int) -> void:
 	if index >= 0 and index < Friends.PORTRAITS.size() and visits(index) >= Friends.MILESTONES[-1]:
@@ -54,10 +58,12 @@ var reader: Dictionary:
 
 func visit(index: int) -> Dictionary:
 	var pos := (day - 1) * Schedule.PER_DAY + index
-	return Schedule.person(order[pos]) if week == 1 else Night.person(order[pos], week, pos)
+	return Schedule.person(order[pos]) if week == 1 else Night.person(order[pos], week, pos, wave)
 
 var guest_id: int:
-	get: return reader.portrait - Night.FIRST_PORTRAIT
+	get:
+		var id: int = reader.portrait - Night.FIRST_PORTRAIT
+		return id if id >= 0 and id < Night.GUESTS.size() else -1
 
 func has_portrait(id: int) -> bool:
 	return (album & (1 << id)) != 0
@@ -76,7 +82,7 @@ func next_week() -> void:
 		return
 	week += 1
 	day = 1
-	order = Night.generate()
+	order = Night.generate(wave)
 	weather.new_week()
 	rooms.today = 0
 	visitor = 0
@@ -194,7 +200,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 8, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 9, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -247,6 +253,11 @@ func restore(path: String) -> bool:
 	if data.get("version") == 7:
 		data.version = 8
 		data.rooms = Rooms.new().snapshot()
+	if data.get("version") == 8:
+		if not data.get("week") is int:
+			return false
+		data.version = 9
+		data.debut = data.week + 1
 	if not valid(data):
 		return false
 	rooms.progress = data.rooms.progress
@@ -256,6 +267,7 @@ func restore(path: String) -> bool:
 	bookmarks = data.bookmarks
 	hiding_place = data.hiding_place
 	week = data.week
+	debut = data.debut
 	album = data.album
 	track = data.track
 	order = data.order
@@ -279,12 +291,15 @@ func valid(data: Dictionary) -> bool:
 			return false
 	if data.week < 1 or data.track not in [0, 1] or data.album < 0 or data.album >= (1 << 14):
 		return false
+	if data.debut < 2 or data.debut > data.week + 1:
+		return false
+	var saved_wave: int = maxi(0, data.week - data.debut + 1)
 	if data.week == 1:
 		if data.album != 0 or not Schedule.valid(data.order):
 			return false
-	elif not Night.valid(data.order):
+	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 8 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 9 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false
@@ -316,10 +331,10 @@ func valid(data: Dictionary) -> bool:
 		return false
 	if data.framed >= 0:
 		var completed := pos + int(data.stage != Stage.REQUEST)
-		if Friends.visits(data.framed, data.week, data.order, completed) < Friends.MILESTONES[-1]:
+		if Friends.visits(data.framed, data.week, data.order, completed, data.debut) < Friends.MILESTONES[-1]:
 			return false
 	var id: int = data.order[pos]
-	var person := Schedule.person(id) if data.week == 1 else Night.person(id, data.week, pos)
+	var person := Schedule.person(id) if data.week == 1 else Night.person(id, data.week, pos, saved_wave)
 	for index in [data.selected, data.last_try]:
 		if index < -1 or index >= person.options.size():
 			return false

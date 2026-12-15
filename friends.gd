@@ -2,7 +2,8 @@ extends RefCounted
 
 const Schedule = preload("res://schedule.gd")
 const Night = preload("res://night.gd")
-const PORTRAITS := [0, 1, 2, 5, 6, 7]
+const Town = Night.Town
+const PORTRAITS := [0, 1, 2, 5, 6, 7, 18, 19, 20]
 const LEVELS := ["Пока не знакомы", "Знакомство", "Доверие", "Дружба"]
 const MILESTONES := [1, 3, 5]
 const CHAPTERS := ["Знакомство", "История", "Подарок"]
@@ -31,12 +32,28 @@ const LETTERS := [
 	"Перед концертом я волнуюсь так сильно, что смычок дрожит. Поэтому первую ноту всегда играю для Рыжика.",
 	"Однажды на репетиции я сбился. В тишине Рыжик замурлыкал точно в такт. Теперь в партитуре у меня есть пауза для кота.",
 	"У этой скрипки есть секрет. Если прислушаться, можно услышать тихое мурчание."],
+	["Последний трамвай",
+	"Мой первый снимок — большой розовый туман. Оказалось, я закрыла объектив пальцем. Папа всё равно вставил его в рамку.",
+	"Я ловила в окне отражение трамвая. Дома на снимке заметила папу. Он стоял на остановке и махал мне обеими руками.",
+	"Пока я ждала трамвай, Рыжик сам выбрал место в кадре. Это вам!"],
+	["Час для сказки",
+	"В детстве я по звону узнавал, который час. А в восемь ждал девятого удара. Дедушка стучал ложкой по чашке и начинал сказку.",
+	"Однажды на башне остановились часы. К восьми у нас под окном собрались соседи. У каждого была своя чашка и ложка.",
+	"На этих часах всегда без минуты восемь. Пора заваривать чай!"],
+	["Дерево писем",
+	"Каждой весной мы с сестрой вышивали по птице на одном полотне. Я выбирала нитки, а она придумывала имена.",
+	"Когда сестра переехала, я отправила ей вышивку. Через месяц полотно вернулось с новой птицей. В клюве у неё было сердечко.",
+	"Наша стая нашла дом в библиотеке. Рыжик уже пересчитал птиц?"],
 ]
 
 static func person(index: int) -> Dictionary:
+	if PORTRAITS[index] >= Town.FIRST:
+		return {"name": Town.NAMES[PORTRAITS[index] - Town.FIRST], "portrait": PORTRAITS[index]}
 	return Schedule.person(index)
 
 static func gift(index: int) -> AtlasTexture:
+	if PORTRAITS[index] >= Town.FIRST:
+		return Town.painting(9 + PORTRAITS[index] - Town.FIRST)
 	var texture := AtlasTexture.new()
 	texture.atlas = preload("res://assets/friends.png")
 	var size := texture.atlas.get_size() / Vector2(3, 2)
@@ -44,21 +61,24 @@ static func gift(index: int) -> AtlasTexture:
 	texture.filter_clip = true
 	return texture
 
-# В каждой полной неделе меняется только порядок визитов. Это позволяет
-# восстановить даже старые сохранения без отдельного счётчика для каждого друга.
-static func visits(index: int, week: int, order: PackedInt32Array, completed: int) -> int:
+# Учитываем целые недели по составу очереди, даже если игрок обновился
+# в середине игры. Для текущей недели считаем только состоявшиеся выдачи.
+static func visits(index: int, week: int, order: PackedInt32Array, completed: int, debut: int) -> int:
 	var portrait: int = PORTRAITS[index]
 	var total := 0
 	if week > 1:
 		for id in Schedule.COUNT:
 			total += int(Schedule.person(id).portrait == portrait)
-	if week > 2:
-		for id in Night.FIRST_GUEST:
-			if Night.portrait(id) == portrait:
-				total += week - 2
+	var wave := maxi(0, week - debut + 1)
+	var weeks := [mini(week, debut) - 2, int(wave > 1), maxi(0, wave - 2)]
+	for phase in weeks.size():
+		if weeks[phase] > 0:
+			for id in Night.FIRST_GUEST:
+				if Night.portrait(id, phase) == portrait:
+					total += weeks[phase]
 	for pos in completed:
 		var id := order[pos]
-		var face: int = Schedule.person(id).portrait if week == 1 else Night.portrait(id)
+		var face: int = Schedule.person(id).portrait if week == 1 else Night.portrait(id, wave)
 		total += int(face == portrait)
 	return total
 

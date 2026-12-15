@@ -12,6 +12,7 @@ const WeatherEffect = preload("res://weather_effect.gd")
 const View = Weather.View
 const Ginger = preload("res://ginger.gd")
 const Friends = Story.Friends
+const Town = Night.Town
 var friends := preload("res://friend_panel.gd").new()
 var expansion := preload("res://room_panel.gd").new()
 var hideout := false
@@ -135,6 +136,8 @@ func night_art(index: int, sad := false) -> AtlasTexture:
 	return texture
 
 func illustration(index: int) -> Texture2D:
+	if index >= Town.FIRST:
+		return Town.portrait(index - Town.FIRST)
 	if index >= Night.FIRST_PORTRAIT:
 		return night_art(index - Night.FIRST_PORTRAIT)
 	if index == 0:
@@ -150,6 +153,8 @@ func illustration(index: int) -> Texture2D:
 	return region
 
 func reaction(portrait: int) -> AtlasTexture:
+	if portrait >= Town.FIRST:
+		return Town.portrait(portrait - Town.FIRST, story.mood)
 	if portrait >= Night.FIRST_PORTRAIT:
 		return night_art(portrait - Night.FIRST_PORTRAIT, true)
 	var texture := AtlasTexture.new()
@@ -393,11 +398,26 @@ func draw_book(book: Dictionary, pos: Vector2, chosen: bool, on_pick: Callable) 
 	if chosen:
 		box(base, Rect2(-7, -7, 214, 295), HONEY, 14)
 	box(base, Rect2(2, 8, 198, 278), Color("#f1cf94"), 8, INK)
-	var cover := TextureRect.new()
-	cover.texture = book.cover
-	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	cover.size = rect.size
-	base.add_child(cover)
+	if book.has("painting"):
+		box(base, Rect2(0, 0, 200, 278), book.cloth, 8)
+		box(base, Rect2(13, 0, 4, 278), Color("#370f1560"))
+		box(base, Rect2(23, 10, 168, 257), Color.TRANSPARENT, 4, HONEY)
+		box(base, Rect2(56, 27, 102, 2), HONEY)
+		box(base, Rect2(91, 23, 32, 10), HONEY, 5)
+		box(base, Rect2(35, 109, 144, 144), HONEY, 3)
+		var art := TextureRect.new()
+		art.texture = Town.painting(book.painting)
+		art.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.position = Vector2(38, 112)
+		art.size = Vector2(138, 138)
+		base.add_child(art)
+	else:
+		var cover := TextureRect.new()
+		cover.texture = book.cover
+		cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		cover.size = rect.size
+		base.add_child(cover)
 	var title := caption(base, Rect2(20, 42, 168, 63), book.title, 22, Color("#fff4d5"), true)
 	title.add_theme_constant_override("line_spacing", 0)
 	if on_pick.is_valid():
@@ -454,6 +474,8 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 				next = "Все семь портретов в альбоме! На следующей неделе гости принесут новые просьбы и поделятся секретами."
 			elif story.week >= 3:
 				next = "Все секреты открыты. Можно продолжать знакомые истории с новым расписанием."
+			if story.week + 1 == story.debut:
+				next = "На следующей неделе ждём Асю, Марка и Зою. Заглянут и семь гостей из книг."
 			caption(page, Rect2(cx - 285, cy - 77, 570, 146), next, 27, INK)
 			action_button(cx - 276, cy + 74, 552, "Начать неделю %d" % (story.week + 1), story.next_week)
 		else:
