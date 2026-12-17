@@ -5,6 +5,7 @@ const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
 const Rooms = Story.Rooms
+const Restoration = Story.Restoration
 const Garden = Story.Garden
 const Cafe = Story.Cafe
 const Friends = Story.Friends
@@ -425,7 +426,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 14
+	old.version = 15
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1428,6 +1429,158 @@ func check_garden() -> void:
 	check_reset()
 	Story.new().save(save_path)
 
+func wipe(start: int, end: int) -> void:
+	var dust = game.page.get_node_or_null("Dust")
+	check(dust != null, "brush available")
+	if not dust:
+		return
+	var origin: Vector2 = dust.get_global_rect().position
+	var from: Vector2 = origin + dust.center(start)
+	var to: Vector2 = origin + dust.center(end)
+	var down := InputEventMouseButton.new()
+	down.position = from
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	root.push_input(down, true)
+	if from != to:
+		var motion := InputEventMouseMotion.new()
+		motion.position = to
+		motion.relative = to - from
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(motion, true)
+	var up := InputEventMouseButton.new()
+	up.position = to
+	up.button_index = MOUSE_BUTTON_LEFT
+	root.push_input(up, true)
+
+func enter_workshop() -> void:
+	press("Меню")
+	press("Расширение")
+	press("Мастерская · %d/3" % game.story.restoration.finished())
+
+func check_workshop() -> void:
+	var s := Story.new()
+	s.week = 4
+	s.order = Night.generate(s.wave)
+	s.album = Story.FULL_ALBUM
+	s.readings = (1 << 42) - 1
+	s.rooms.progress[2] = 3
+	s.recipes = Cafe.COMPLETE
+	s.garden.beds = PackedInt32Array([1, 2, 1])
+	s.garden.birds = 7
+	s.garden.visitor = 2
+	s.garden.bench = 2
+	s.garden.pages = 63
+	s.choose(1)
+	var old := s.snapshot()
+	old.version = 14
+	old.erase("restoration")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot(), "0.15.0 keeps courtyard, cafe, readings and book")
+	var empty := Restoration.new()
+	var pristine := empty.snapshot()
+	empty.swap(0, 0, 1)
+	empty.brush(-1, 0)
+	empty.brush(0, 6)
+	check(not empty.stitch(0, 0) and empty.snapshot() == pristine, "no skipping steps")
+	for key in ["pieces", "sewn", "cleaned"]:
+		var bad := empty.snapshot()
+		bad.erase(key)
+		check(not Restoration.valid(bad), "missing workshop state")
+	for broken in [-1, 64, 128]:
+		var data := empty.snapshot()
+		data.cleaned[0] = broken
+		check(not Restoration.valid(data), "bad dust mask")
+	var corrupt := empty.snapshot()
+	corrupt.pieces[0][0] = corrupt.pieces[0][1]
+	check(not Restoration.valid(corrupt) and empty.snapshot() == pristine, "snapshot independent")
+	corrupt = empty.snapshot()
+	corrupt.sewn[1] = 1
+	check(not Restoration.valid(corrupt), "no stitch before puzzle")
+	press("Меню")
+	press("Расширение")
+	await capture("WorkshopDoor")
+	press("Мастерская · 0/3")
+	await capture("Workshop")
+	for id in 3:
+		var title: String = Restoration.TITLES[id]
+		press("Обложка " + title)
+		await capture("Dust%d" % id)
+		wipe(0, 2)
+		check(game.story.restoration.cleaned[id] == 7, "one swipe removes three spots")
+		reload_game()
+		enter_workshop()
+		press(title)
+		await capture("DustHalf%d" % id)
+		wipe(3, 3)
+		wipe(5, 4)
+		check(game.story.restoration.step(id) == Restoration.Step.PUZZLE, "clean by tapping and swiping")
+		press("Образец")
+		press("Фрагмент 1")
+		await capture("Puzzle%d" % id)
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(game.workshop.selected == -1 and game.workshop.guide, "back cancels selection")
+		press("Скрыть образец")
+		for pos in Restoration.START[id].size():
+			var tiles: PackedInt32Array = game.story.restoration.pieces[id]
+			if tiles[pos] != pos:
+				var other := tiles.find(pos)
+				press("Фрагмент %d" % (pos + 1))
+				press("Фрагмент %d" % (other + 1))
+				check(game.story.restoration.pieces[id][pos] == pos, "piece placed")
+			if pos == 0:
+				reload_game()
+				enter_workshop()
+				press(title)
+		check(game.story.restoration.step(id) == Restoration.Step.SEW, "completed puzzle")
+		game.story.effects = 0
+		game.sound.update(game.story)
+		game.workshop.sew(game, Restoration.PATHS[id][0])
+		check(not game.sound.thread.playing, "silent stitch")
+		game.story.effects = 1
+		game.story.restoration.sewn[id] = 0
+		press("Стежок 5")
+		check(game.workshop.missed and game.story.restoration.sewn[id] == 0, "safe stitch retry")
+		await capture("ThreadHint%d" % id)
+		for n in 10:
+			press("Стежок %d" % (n + 1))
+			check(game.story.restoration.sewn[id] == n + 1, "sewn in sequence")
+			var pitch := pow(2.0, game.sound.MELODIES[id][n] / 12.0)
+			check(game.sound.thread.playing and is_equal_approx(game.sound.thread.pitch_scale, pitch), "stitch melody")
+			if n == 5:
+				reload_game()
+				enter_workshop()
+				press(title)
+				await capture("Thread%d" % id)
+		await capture("Secret%d" % id)
+		check(game.story.restoration.finished() == id + 1, "one more book restored")
+		var saved: Dictionary = game.story.snapshot()
+		press("Повторить на копии")
+		wipe(0, 2)
+		check(game.story.snapshot() == saved and game.workshop.practice.cleaned[id] == 7, "practice independent")
+		press("К книгам")
+		press(title)
+		check(game.workshop.practice == null and game.story.snapshot() == saved, "note still available")
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await capture("Restored")
+	press("Тайна трёх записок")
+	await capture("LastNote")
+	press("К книгам")
+	press("К помещениям")
+	press("К меню")
+	press("Продолжить")
+	reload_game()
+	check(game.story.restoration.finished() == 3, "all restored")
+	var now: Dictionary = game.story.snapshot()
+	now.restoration = pristine
+	check(now == s.snapshot(), "same selected book and collections")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -1441,6 +1594,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_workshop()
 	await check_garden()
 	await check_cafe()
 	await check_readings()

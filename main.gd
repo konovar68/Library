@@ -18,6 +18,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var workshop := preload("res://workshop.gd").new()
 var yard := preload("res://garden_panel.gd").new()
 var cafe := preload("res://cafe_panel.gd").new()
 var expansion := preload("res://room_panel.gd").new()
@@ -256,7 +257,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if yard.opened:
+	if workshop.opened:
+		workshop.stage(self, w, desk)
+	elif yard.opened:
 		yard.stage(self, w, desk)
 	elif cafe.opened:
 		cafe.stage(self, w, desk)
@@ -309,6 +312,9 @@ func render() -> void:
 		return
 	if mail.opened:
 		mail.draw(self, center, top, bottom)
+		return
+	if workshop.opened:
+		workshop.draw(self, center, top, bottom)
 		return
 	if yard.opened:
 		yard.draw(self, center, top, bottom)
@@ -813,6 +819,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif workshop.opened:
+			workshop.back()
 		elif yard.opened:
 			yard.back()
 		elif cafe.opened:

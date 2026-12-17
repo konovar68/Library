@@ -11,6 +11,7 @@ const Seasons = preload("res://seasons.gd")
 const Readings = preload("res://readings.gd")
 const Cafe = preload("res://cafe.gd")
 const Garden = preload("res://garden.gd")
+const Restoration = preload("res://restoration.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -19,6 +20,7 @@ enum Mood { HAPPY, SURPRISED, DISAPPOINTED }
 enum Line { REQUEST, HINT, FEEDBACK }
 
 var order := Schedule.generate()
+var restoration := Restoration.new()
 var garden := Garden.new()
 var rooms := Rooms.new()
 var shifts: int:
@@ -249,7 +251,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 14, "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 15, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -322,6 +324,9 @@ func restore(path: String) -> bool:
 	if data.get("version") == 13:
 		data.version = 14
 		data.garden = Garden.new().snapshot()
+	if data.get("version") == 14:
+		data.version = 15
+		data.restoration = Restoration.new().snapshot()
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -337,6 +342,7 @@ func restore(path: String) -> bool:
 	week = data.week
 	debut = data.debut
 	album = data.album
+	restoration.restore(data.restoration)
 	garden.restore(data.garden)
 	recipes = data.recipes
 	readings = data.readings
@@ -358,13 +364,15 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["order", "weather", "rooms", "seasons", "garden"] and not data.get(field) is int:
+		if field not in ["order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
 		return false
 	if data.readings < 0 or data.readings >= (1 << (Readings.TALES.size() * 2)):
 		return false
 	if data.readings and (data.week < 3 or data.album != FULL_ALBUM):
+		return false
+	if not Restoration.valid(data.get("restoration")):
 		return false
 	if not Seasons.valid(data.get("seasons"), data.week):
 		return false
@@ -376,7 +384,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 14 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 15 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false

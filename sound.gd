@@ -2,6 +2,11 @@ extends Node
 const TRACKS = [preload("res://assets/twilight.ogg"), preload("res://assets/reading.ogg"), preload("res://assets/waltz.ogg")]
 const TITLES = ["Тихий дождь", "Между полок", "Звёздный вальс"]
 const BIRDS = [preload("res://assets/sparrow.wav"), preload("res://assets/tit.wav"), preload("res://assets/bullfinch.wav")]
+const MELODIES := [
+	[0, 7, 12, 9, 7, 4, 2, 4, 7, 0],
+	[4, 7, 9, 12, 9, 4, 2, 7, 4, 0],
+	[12, 9, 7, 2, 4, 7, 9, 14, 9, 12],
+]
 const AMBIENCE = [preload("res://assets/rain.ogg"), preload("res://assets/leaves.ogg"), preload("res://assets/snow.ogg")]
 
 var outside := AudioStreamPlayer.new()
@@ -9,6 +14,7 @@ var fade: Tween
 var active_sky := -1
 var music := AudioStreamPlayer.new()
 var pages := AudioStreamPlayer.new()
+var thread := AudioStreamPlayer.new()
 var song := AudioStreamPlayer.new()
 var bell := AudioStreamPlayer.new()
 var purr := AudioStreamPlayer.new()
@@ -28,6 +34,10 @@ func _ready() -> void:
 	add_child(bell)
 	song.volume_db = -13
 	add_child(song)
+	thread.stream = preload("res://assets/thread.wav")
+	thread.volume_db = -11
+	thread.max_polyphony = 3
+	add_child(thread)
 	add_child(outside)
 
 func listen(sky: int) -> void:
@@ -45,6 +55,10 @@ func listen(sky: int) -> void:
 		outside.volume_db = -52
 		outside.play()
 		fade.tween_property(outside, "volume_db", -17, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func pluck(book: int, n: int) -> void:
+	thread.pitch_scale = pow(2.0, MELODIES[book][n] / 12.0)
+	thread.play()
 
 func chirp(id: int) -> void:
 	song.stream = BIRDS[id]
@@ -68,6 +82,7 @@ func update(story, turn_page := false) -> void:
 		purr.stop()
 		bell.stop()
 		song.stop()
+		thread.stop()
 	elif turn_page:
 		pages.pitch_scale = randf_range(0.94, 1.06)
 		pages.play()

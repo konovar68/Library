@@ -82,7 +82,10 @@ func draw_plan(ui, cx: float, cy: float) -> void:
 		for n in rooms.progress:
 			pages += n
 		note = "Все помещения открыты! Записей в дневниках · %d из 12" % pages
-	ui.caption(ui.page, Rect2(cx - 292, cy - 276, 584, 92), note, 27, ui.INK)
+	ui.box(ui.page, Rect2(cx - 295, 179, 590, 104), Color("#372019e8"), 20, ui.HONEY)
+	ui.caption(ui.page, Rect2(cx - 282, 183, 564, 96), note, 26, ui.PAPER)
+	var label := "Мастерская · %d/3" % ui.story.restoration.finished()
+	ui.action_button(cx - 298, cy - 278, 596, label, ui.workshop.show)
 	for i in Rooms.NAMES.size():
 		var x := cx - 304 + 311 * (i % 2)
 		var y := cy - 170 + 235 * floori(i / 2.0)
