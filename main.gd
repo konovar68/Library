@@ -37,6 +37,7 @@ var page: Control
 var save_path := "user://shift.cfg"
 var confirming_reset := false
 var settings := false
+var readings := preload("res://reading_panel.gd").new()
 var album_open := false
 var album_index := -1
 var collection_open := false
@@ -104,7 +105,7 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		action.call()
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
 		var decorated: bool = before.seasons != story.seasons.snapshot() or before.rooms.progress != story.rooms.progress
-		sound.update(story, decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
+		sound.update(story, before.readings != story.readings or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
 		if before != story.snapshot():
 			persist()
 		render()
@@ -250,7 +251,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if hall:
+	if readings.opened:
+		readings.stage(self, w, desk)
+	elif hall:
 		var drawn := art.get_size() * maxf(w / art.get_width(), desk / art.get_height())
 		# В зале с торшером Рыжик спит справа. Оставляем ему место у столика.
 		var anchor := 0.63 if scene == 3 else 0.5
@@ -288,6 +291,9 @@ func render() -> void:
 		caption(page, Rect2(center - 310, 120, 620, 60), save_warning, 26, PAPER)
 	if window:
 		draw_window(center, top, bottom, shelf, card_h)
+		return
+	if readings.opened:
+		readings.draw(self, center, top, bottom)
 		return
 	if exhibition.opened:
 		exhibition.draw(self, center, top, bottom)
@@ -513,8 +519,8 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 			var next := "На полке светится книга. На второй неделе из неё выйдут первые ночные гости."
 			if story.week == 2:
 				next = "Все семь портретов в альбоме! На следующей неделе гости принесут новые просьбы и поделятся секретами."
-			elif story.week >= 3:
-				next = "Все секреты открыты. Можно продолжать знакомые истории с новым расписанием."
+			elif story.can_read():
+				next = "В альбоме гостей открылись ночные чтения! Пригласите двух героев и выберите концовку."
 			if story.week + 1 == story.debut:
 				next = "На следующей неделе ждём Асю, Марка и Зою. Заглянут и семь гостей из книг."
 			caption(page, Rect2(cx - 285, cy - 77, 570, 146), next, 27, INK)
@@ -715,8 +721,14 @@ func draw_album(cx: float, top: float, bottom: float) -> void:
 		caption(page, Rect2(cx - 275, cy + 34, 550, 196), secret, 29, INK)
 		action_button(cx - 285, bottom, 570, "К портретам", open_album)
 		return
-	var description := "Ночные гости появятся со второй недели." if story.week == 1 else "Откройте портрет, чтобы прочесть историю."
-	caption(page, Rect2(cx - 295, cy - 254, 590, 88), description, 28, INK)
+	if story.can_read():
+		action_button(cx - 292, cy - 261, 584, "Ночные чтения · %d/21" % Story.Readings.count(story.readings), readings.show)
+	else:
+		var secrets := 0
+		for i in Night.GUESTS.size():
+			secrets += int(story.has_secret(i))
+		var note := "Гости придут на второй неделе." if story.week == 1 else "При второй встрече гость откроет секрет."
+		caption(page, Rect2(cx - 307, cy - 266, 614, 117), note + " Для ночных чтений нужно 7 секретов. Открыто %d из 7." % secrets, 26, INK)
 	for i in Night.GUESTS.size():
 		var x := cx - (300 if i < 4 else 224) + (i % 4) * 151
 		var y := cy - 145 + (191 if i >= 4 else 0)
@@ -749,7 +761,7 @@ func close_panel() -> void:
 	album_index = -1
 
 func change_track() -> void:
-	story.track = 1 - story.track
+	story.track = (story.track + 1) % sound.TRACKS.size()
 
 func toggle_menu() -> void:
 	settings = not settings
@@ -780,7 +792,9 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if exhibition.opened:
+		if readings.opened:
+			readings.back()
+		elif exhibition.opened:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()

@@ -7,6 +7,7 @@ const Night = Story.Night
 const Rooms = Story.Rooms
 const Friends = Story.Friends
 const Letters = Story.Letters
+const Readings = Story.Readings
 const Seasons = Story.Seasons
 const Town = Night.Town
 const Weather = Story.Weather
@@ -36,7 +37,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.expansion.opened or game.mail.opened or game.exhibition.opened:
+	if game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -422,7 +423,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 11
+	old.version = 12
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -587,6 +588,11 @@ func check_nights() -> void:
 	check(game.story.track == 1 and game.sound.music.playing, "alternate track persists")
 	press("Меню")
 	press("Мелодия · Между полок")
+	reload_game()
+	check(game.story.track == 2 and game.sound.music.playing and game.sound.music.stream.loop, "night waltz saved")
+	press("Меню")
+	await capture("WaltzMenu")
+	press("Мелодия · Звёздный вальс")
 	press("Продолжить")
 	for week in [2, 3, 4]:
 		var choices = game.story.choices
@@ -685,6 +691,7 @@ func check_nights() -> void:
 		await capture("NightFinal%d" % week)
 		press("Меню")
 		press("Альбом гостей · 7/7")
+		check(game.story.can_read() == (week >= 3), "unlocked after seven secrets")
 		await capture("Album%d" % week)
 		for index in 7:
 			check(seen.count(index) == 1, "every spirit visits")
@@ -1050,6 +1057,107 @@ func check_seasons() -> void:
 	check(game.exhibition.index == 3 and game.story.seasons.progress[3] == 0, "catch up on missed events")
 	Story.new().save(save_path)
 
+func check_readings() -> void:
+	var s := Story.new()
+	check(not s.can_read() and not s.record_reading(0, 0), "locked at start")
+	s.week = 4
+	s.order = Night.generate(s.wave)
+	s.album = Story.FULL_ALBUM - 128
+	check(not s.can_read() and not s.record_reading(1, 0), "missing one secret")
+	s.album = Story.FULL_ALBUM
+	s.letters = 2
+	s.seasons.hanging = 0
+	s.seasons.progress[0] = 3
+	s.seasons.layout[0] = 0
+	s.choose(1)
+	var old := s.snapshot()
+	old.version = 11
+	old.erase("readings")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot() and game.story.can_read(), "0.12.0 keeps progress and unlocks readings")
+	for value in [-1, 1 << 42]:
+		var broken := s.snapshot()
+		broken.readings = value
+		check(not s.valid(broken), "invalid stories")
+	check(not s.record_reading(-1, 0) and not s.record_reading(21, 0) and not s.record_reading(1, 2), "invalid choice")
+	var incomplete := s.snapshot()
+	incomplete.readings = 1
+	incomplete.album -= 128
+	check(not s.valid(incomplete), "no endings before secrets")
+	press("Меню")
+	press("Альбом гостей · 7/7")
+	press("Ночные чтения · 0/21")
+	await capture("Invitations")
+	press("Лунная книга")
+	await capture("ClosedBook")
+	press("К гостям")
+	press("Лунолис")
+	press("Лунолис")
+	check(game.readings.first == -1, "same guest cancels")
+	press("Лунолис")
+	press("Складик")
+	press("Сменить гостя")
+	check(game.readings.first == 0 and game.readings.second == -1, "replace only second")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game.readings.first == -1, "back cancels first")
+	var ids := {}
+	for i in 7:
+		check(Readings.pair(i, i) == -1, "two different guests")
+		for j in range(i + 1, 7):
+			var id := Readings.pair(i, j)
+			check(id >= 0 and Readings.pair(j, i) == id and not ids.has(id), "unique pair")
+			ids[id] = true
+	check(ids.size() == 21 and Readings.TALES.size() == ids.size(), "all 21 stories")
+	for ending in 2:
+		for id in Readings.TALES.size():
+			var tale: Array = Readings.TALES[id]
+			press(Night.GUESTS[tale[ending]].name)
+			if id == 10:
+				await capture("PickGuest%d" % ending)
+			press(Night.GUESTS[tale[1 - ending]].name)
+			check(game.readings.chapter == id, "selected pair")
+			await capture("Chapter%d_%d" % [id, ending])
+			press(tale[4 + ending][0])
+			check(game.readings.ending == ending, "choice shown")
+			check(Readings.endings(game.story.readings) == ending * 21 + id + 1, "one ending")
+			await capture("Outcome%d_%d" % [id, ending])
+			if id == 0:
+				press("Перечитать")
+				press(tale[4 + ending][0])
+				check(Readings.endings(game.story.readings) == ending * 21 + 1, "no duplicates")
+			press("К гостям")
+		press("Лунная книга")
+		if ending == 1:
+			check(game.readings.epilogue == 1, "first epilogue remains available")
+			press("Дальше")
+			check(game.readings.epilogue == 2, "bonus page unlocked")
+			game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			check(game.readings.epilogue == 1, "back to first epilogue")
+			press("Дальше")
+		await capture("Epilogue%d" % ending)
+		press("К гостям")
+		if ending == 0:
+			reload_game()
+			check(Readings.count(game.story.readings) == 21, "all encounters saved")
+			press("Меню")
+			press("Альбом гостей · 7/7")
+			press("Ночные чтения · 21/21")
+	await capture("CompletedReadings")
+	press("К альбому")
+	press("К меню")
+	press("Продолжить")
+	reload_game()
+	s.readings = (1 << 42) - 1
+	check(game.story.snapshot() == s.snapshot(), "all 42 endings preserved without advancing queue")
+	for i in 7:
+		check(Readings.count(s.readings, i) == 6, "six partners per guest")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -1063,6 +1171,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_readings()
 	await check_seasons()
 	await check_mail()
 	launch()

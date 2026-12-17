@@ -8,6 +8,7 @@ const Friends = preload("res://friends.gd")
 const Rooms = preload("res://rooms.gd")
 const Letters = preload("res://letters.gd")
 const Seasons = preload("res://seasons.gd")
+const Readings = preload("res://readings.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -36,6 +37,9 @@ var day := 1
 var track := 0
 # Семь портретов и семь историй за повторные встречи.
 var album := 0
+var readings := 0
+const FULL_ALBUM := (1 << 14) - 1
+
 const BOOKMARKS := 7
 var bookmarks := 0
 var hiding_place := -1
@@ -51,6 +55,15 @@ var last_try := -1
 var decor := -1
 var framed := -1
 var letters := 0
+
+func can_read() -> bool:
+	return week >= 3 and album == FULL_ALBUM
+
+func record_reading(chapter: int, ending: int) -> bool:
+	if not can_read() or chapter < 0 or chapter >= Readings.TALES.size() or ending not in [0, 1]:
+		return false
+	readings |= 1 << (chapter * 2 + ending)
+	return true
 
 func letter_progress(index: int) -> int:
 	return Letters.progress(index, week, order, (day - 1) * Schedule.PER_DAY + issued)
@@ -222,7 +235,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 11, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 12, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -286,6 +299,9 @@ func restore(path: String) -> bool:
 	if data.get("version") == 10:
 		data.version = 11
 		data.seasons = Seasons.new().snapshot()
+	if data.get("version") == 11:
+		data.version = 12
+		data.readings = 0
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -301,6 +317,7 @@ func restore(path: String) -> bool:
 	week = data.week
 	debut = data.debut
 	album = data.album
+	readings = data.readings
 	track = data.track
 	order = data.order
 	day = data.day
@@ -321,7 +338,11 @@ func valid(data: Dictionary) -> bool:
 	for field in snapshot():
 		if field not in ["order", "weather", "rooms", "seasons"] and not data.get(field) is int:
 			return false
-	if data.week < 1 or data.track not in [0, 1] or data.album < 0 or data.album >= (1 << 14):
+	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
+		return false
+	if data.readings < 0 or data.readings >= (1 << (Readings.TALES.size() * 2)):
+		return false
+	if data.readings and (data.week < 3 or data.album != FULL_ALBUM):
 		return false
 	if not Seasons.valid(data.get("seasons"), data.week):
 		return false
@@ -333,7 +354,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 11 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 12 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false

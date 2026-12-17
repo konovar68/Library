@@ -1,6 +1,6 @@
 extends Node
-const TRACKS = [preload("res://assets/twilight.ogg"), preload("res://assets/reading.ogg")]
-const TITLES = ["Тихий дождь", "Между полок"]
+const TRACKS = [preload("res://assets/twilight.ogg"), preload("res://assets/reading.ogg"), preload("res://assets/waltz.ogg")]
+const TITLES = ["Тихий дождь", "Между полок", "Звёздный вальс"]
 const AMBIENCE = [preload("res://assets/rain.ogg"), preload("res://assets/leaves.ogg"), preload("res://assets/snow.ogg")]
 
 var outside := AudioStreamPlayer.new()
