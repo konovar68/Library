@@ -69,10 +69,10 @@ static func balance(shifts: int, pages: PackedInt32Array) -> int:
 			total += pages[i] - PRICES[i]
 	return total
 
-func purchase(index: int, shifts: int) -> bool:
+func purchase(index: int, shifts: int, earnings := 0) -> bool:
 	if index < 0 or index >= NAMES.size() or progress[index] != -1:
 		return false
-	if balance(shifts, progress) < PRICES[index]:
+	if balance(shifts, progress) + earnings < PRICES[index]:
 		return false
 	progress[index] = 0
 	return true
@@ -90,7 +90,7 @@ func solve(index: int, page: int, answer: int) -> bool:
 func snapshot() -> Dictionary:
 	return {"progress": progress.duplicate(), "today": today}
 
-static func valid(data, shifts: int) -> bool:
+static func valid(data, shifts: int, earnings := 0) -> bool:
 	if not data is Dictionary or not data.get("progress") is PackedInt32Array or data.progress.size() != NAMES.size():
 		return false
 	if not data.get("today") is int or data.today < 0 or data.today >= (1 << NAMES.size()):
@@ -101,7 +101,7 @@ static func valid(data, shifts: int) -> bool:
 			return false
 		if shifts == 0 and count >= 0:
 			return false
-	return balance(shifts, data.progress) >= 0
+	return balance(shifts, data.progress) + earnings >= 0
 
 static func interior(index: int) -> AtlasTexture:
 	return tile(preload("res://assets/rooms.png"), Vector2(index % 2, floori(index / 2.0)), Vector2(2, 2))

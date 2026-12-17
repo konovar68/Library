@@ -30,7 +30,7 @@ func enter(id: int, rooms) -> void:
 	select(rooms.progress[id] if rooms.available(id) else maxi(rooms.progress[id] - 1, 0))
 
 func unlock(story) -> void:
-	if story.rooms.purchase(index, story.shifts):
+	if story.rooms.purchase(index, story.shifts, story.staff.earnings):
 		select(0)
 
 func answer(choice: int, rooms) -> void:
@@ -76,6 +76,7 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 
 func draw_plan(ui, cx: float, cy: float) -> void:
 	var rooms = ui.story.rooms
+	ui.team.shortcut(ui, cx)
 	var note := "За смену в копилку идут %d звезды, за задание — ещё одна." % Rooms.BONUS
 	if not rooms.progress.has(-1):
 		var pages := 0

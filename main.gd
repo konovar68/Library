@@ -18,6 +18,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var team := preload("res://staff_panel.gd").new()
 var honors := preload("res://achievement_panel.gd").new()
 var workshop := preload("res://workshop.gd").new()
 var yard := preload("res://garden_panel.gd").new()
@@ -261,7 +262,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if honors.opened:
+	if team.opened:
+		team.stage(self, w, desk)
+	elif honors.opened:
 		honors.stage(self, w, desk)
 	elif workshop.opened:
 		workshop.stage(self, w, desk)
@@ -318,6 +321,9 @@ func render() -> void:
 		return
 	if mail.opened:
 		mail.draw(self, center, top, bottom)
+		return
+	if team.opened:
+		team.draw(self, center, top, bottom)
 		return
 	if honors.opened:
 		honors.draw(self, center, top, bottom)
@@ -529,6 +535,9 @@ func draw_ending(cx: float, top: float, bottom: float) -> void:
 	elif story.stage in [Stage.HALL, Stage.MEMORY]:
 		heading = "Читальный зал"
 		note = item.note if story.week == 1 else "Рыжик обошёл зал и свернулся у окна. На полках снова слышен шёпот."
+		if story.stage == Stage.HALL and story.staff.last >= 0:
+			heading = Story.Staff.NAMES[story.staff.last] + " · Отчёт"
+			note = story.staff.report()
 	elif story.stage == Stage.MORNING:
 		heading = "Соня"
 		note = "Мы прочли две истории! Дедушка научил меня складывать кораблики. Этот — для вас!"
@@ -830,6 +839,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif team.opened:
+			team.back()
 		elif honors.opened:
 			honors.back()
 		elif workshop.opened:
