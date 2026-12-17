@@ -18,6 +18,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var campaign := preload("res://mystery_panel.gd").new()
 var apartment := preload("res://apartment_panel.gd").new()
 var walk := preload("res://city_panel.gd").new()
 var team := preload("res://staff_panel.gd").new()
@@ -266,7 +267,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if apartment.opened:
+	if campaign.opened:
+		campaign.stage(self, w, desk)
+	elif apartment.opened:
 		apartment.stage(self, w, desk)
 	elif walk.opened:
 		walk.stage(self, w, desk)
@@ -329,6 +332,9 @@ func render() -> void:
 		return
 	if mail.opened:
 		mail.draw(self, center, top, bottom)
+		return
+	if campaign.opened:
+		campaign.draw(self, center, top, bottom)
 		return
 	if apartment.opened:
 		apartment.draw(self, center, top, bottom)
@@ -731,6 +737,7 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 		return
 	var y := (top + bottom) / 2 - 303
 	honors.shortcut(self, cx, top)
+	campaign.shortcut(self, cx, top)
 	expansion.shortcut(self, cx, y - 47)
 	for i in 2:
 		var enabled := story.music if i == 0 else story.effects
@@ -855,6 +862,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif campaign.opened:
+			campaign.back()
 		elif apartment.opened:
 			apartment.back()
 		elif walk.opened:

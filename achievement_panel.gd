@@ -71,11 +71,10 @@ func counter(ui, w: float, desk: float) -> void:
 
 func shortcut(ui, cx: float, top: float) -> void:
 	var stats: Awards = ui.story.achievements()
-	var rect := Rect2(cx - 248, top - 128, 496, 106)
-	ui.box(ui.page, rect, Color("#30201aeb"), 32, ui.HONEY, 5)
-	ui.ornament(item(maxi(0, stats.level - 2)), Rect2(rect.position.x + 14, top - 119, 90, 86))
-	ui.caption(ui.page, Rect2(cx - 141, top - 124, 371, 49), stats.title(), 26, ui.PAPER, true)
-	ui.caption(ui.page, Rect2(cx - 141, top - 75, 371, 46), "Достижения · %d/45  ›" % stats.medals, 25, GOLD)
+	var rect := Rect2(cx - 334, top - 128, 326, 106)
+	ui.box(ui.page, rect, Color("#30201af5"), 28, ui.HONEY, 5)
+	ui.caption(ui.page, Rect2(cx - 331, top - 124, 320, 49), stats.title(), 21, ui.PAPER, true)
+	ui.caption(ui.page, Rect2(cx - 331, top - 75, 320, 46), "Достижения · %d/45  ›" % stats.medals, 24, GOLD)
 	ui.touch(ui.page, rect, "Достижения", show)
 
 func notify_gain(ui, before: Awards, after: Awards) -> void:

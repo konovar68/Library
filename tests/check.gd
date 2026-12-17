@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Story = preload("res://story.gd")
+const Mystery = Story.Mystery
 const Home = Story.Apartment
 const City = Story.City
 const Awards = Story.Achievements
@@ -43,7 +44,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.apartment.opened or game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
+	if game.campaign.opened or game.apartment.opened or game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -431,7 +432,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 19
+	old.version = 20
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1593,6 +1594,120 @@ func next_day(s) -> void:
 	if s.stage == Stage.FINAL:
 		s.next_week()
 
+func check_campaign() -> void:
+	var s := Story.new()
+	s.staff.hire(0, s)
+	s.staff.assign(0, 0, s)
+	s.choose(1)
+	s.city.progress[2] = 3
+	var old := s.snapshot()
+	old.version = 19
+	old.erase("mystery")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot(), "upgrade from 0.20.0")
+	for field in s.mystery.snapshot():
+		for wrong in [-1, 999, null]:
+			var bad := s.snapshot()
+			bad.mystery[field] = wrong
+			check(not s.valid(bad), "bad campaign " + field)
+	for route in 8:
+		var run := Mystery.new()
+		for chapter in 6:
+			check(run.chapter == chapter and run.phase == Mystery.Phase.STORY, "chapter order")
+			if chapter >= 3:
+				var outcome: int = (route >> (chapter - 3)) & 1
+				var echoes := [["Огонёк", "На карте"], ["Цветы", "Лепестки"], ["Читатели", "Птицы"]]
+				check(run.story_text().begins_with(echoes[chapter - 3][outcome]), "previous choice affects next chapter")
+			run.advance()
+			for key in Mystery.CODES[chapter]:
+				var before := run.snapshot()
+				check(not run.press_key(-1) and not run.press_key(99), "invalid key rejected")
+				check(before == run.snapshot(), "no progress on error")
+				check(run.press_key(key) and Mystery.valid(run.snapshot()), "valid puzzle progress")
+			if chapter in [2, 3, 4]:
+				run.choose(-1)
+				check(run.phase == Mystery.Phase.CHOICE, "ignore invalid branch")
+				run.choose((route >> (chapter - 2)) & 1)
+			check(run.phase == Mystery.Phase.RESULT and Mystery.valid(run.snapshot()), "decision saved")
+			run.advance()
+		var end := 0 if route == 0 else (2 if route == 7 else 1)
+		check(run.phase == Mystery.Phase.FINISHED and run.has_ending(end) and run.ending_count() == 1, "correct ending")
+		check(run.decisions == route and Mystery.valid(run.snapshot()), "complete route")
+		var bad := run.snapshot()
+		bad.endings = 0
+		check(not Mystery.valid(bad), "missing ending")
+		run.replay()
+		check(run.chapter == 0 and run.decisions == 0 and run.has_ending(end), "replay preserves endings")
+	press("Меню")
+	await capture("MysteryMenu")
+	press(Mystery.TITLE)
+	await capture("MysteryCover")
+	press("Финалы · 0/3")
+	await capture("MysteryLocked")
+	press("К обложке")
+	for route in [0, 5, 7]:
+		press("Начать историю" if route == 0 else "Пройти ещё раз")
+		for chapter in 6:
+			var id := "Case%d_%d" % [route, chapter]
+			if route == 0 or chapter > 2:
+				await capture(id + "Intro")
+			press(game.campaign.ACTIONS[chapter])
+			if route == 0:
+				if chapter == 2:
+					press("Повторить сигнал")
+					await create_timer(0.52).timeout
+					check(game.sound.thread.playing, "puzzle signal")
+				await capture(id + "Lock")
+			for n in Mystery.CODES[chapter].size():
+				var key: int = Mystery.CODES[chapter][n]
+				if route == 0 and n == 1:
+					var before: Dictionary = game.story.snapshot()
+					press(Mystery.KEYS[chapter][(key + 1) % Mystery.KEYS[chapter].size()])
+					check(game.campaign.hint and before == game.story.snapshot(), "hint without loss")
+					await capture(id + "Hint")
+					reload_game()
+					press("Меню")
+					press(Mystery.TITLE)
+					press("Продолжить историю")
+					check(game.story.mystery.matched == n, "saved puzzle prefix")
+				press(Mystery.KEYS[chapter][key])
+			if chapter in [2, 3, 4]:
+				if route == 0:
+					await capture(id + "Choice")
+				var pick := (int(route) >> (chapter - 2)) & 1
+				press(Mystery.OPTIONS[chapter - 2][pick])
+			check(game.story.mystery.phase == Mystery.Phase.RESULT, "story follows correct answers")
+			if route == 0 or chapter in [2, 3, 4]:
+				await capture(id + "Result")
+			press(game.campaign.NEXT[chapter])
+		check(game.story.mystery.has_ending(Mystery.ending(route)), "unlocked via UI")
+		await capture("Final%d" % route)
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(game.campaign.opened, "back to cover")
+	reload_game()
+	press("Меню")
+	press(Mystery.TITLE)
+	await capture("MysteryDone")
+	press("Финалы · 3/3")
+	await capture("MysteryFinals")
+	var all: Dictionary = game.story.snapshot()
+	for i in 3:
+		press(Mystery.END_NAMES[i])
+		await capture("Memory%d" % i)
+		press("К финалам")
+	check(all == game.story.snapshot(), "archive doesn't alter story")
+	press("К обложке")
+	press("К меню")
+	press("Продолжить")
+	all.mystery = Mystery.new().snapshot()
+	check(all == s.snapshot(), "retains reader, funds, home and collections")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func check_apartment() -> void:
 	var s := Story.new()
 	s.staff.hire(0, s)
@@ -2119,6 +2234,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_campaign()
 	await check_apartment()
 	await check_city()
 	await check_staff()
