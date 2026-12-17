@@ -18,6 +18,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var yard := preload("res://garden_panel.gd").new()
 var cafe := preload("res://cafe_panel.gd").new()
 var expansion := preload("res://room_panel.gd").new()
 var hideout := false
@@ -106,7 +107,8 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		action.call()
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
 		var decorated: bool = before.seasons != story.seasons.snapshot() or before.rooms.progress != story.rooms.progress
-		sound.update(story, before.readings != story.readings or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
+		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings
+		sound.update(story, reading or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
 		if before != story.snapshot():
 			persist()
 		render()
@@ -232,6 +234,8 @@ func render() -> void:
 	var panorama := story.weather.view == View.WINDOW
 	var seasonal := exhibition.opened or pause
 	var season := exhibition.index if exhibition.opened else story.season
+	if yard.opened and yard.summer():
+		season = 1
 	sound.listen(story.sky if story.effects and window else -1)
 	var art := illustration(scene)
 	var inside := expansion.opened and expansion.index >= 0
@@ -252,7 +256,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if cafe.opened:
+	if yard.opened:
+		yard.stage(self, w, desk)
+	elif cafe.opened:
 		cafe.stage(self, w, desk)
 	elif readings.opened:
 		readings.stage(self, w, desk)
@@ -269,7 +275,7 @@ func render() -> void:
 		draw_room(w, desk, count)
 	else:
 		picture(art, Rect2(0, 0, w, desk + 26))
-	if seasonal:
+	if seasonal or yard.opened:
 		var frame := Rect2(0, 0, w, desk)
 		if season < 2:
 			page.add_child(SeasonEffect.new(season, frame))
@@ -303,6 +309,9 @@ func render() -> void:
 		return
 	if mail.opened:
 		mail.draw(self, center, top, bottom)
+		return
+	if yard.opened:
+		yard.draw(self, center, top, bottom)
 		return
 	if cafe.opened:
 		cafe.draw(self, center, top, bottom)
@@ -804,6 +813,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif yard.opened:
+			yard.back()
 		elif cafe.opened:
 			cafe.back()
 		elif expansion.opened:

@@ -10,6 +10,7 @@ const Letters = preload("res://letters.gd")
 const Seasons = preload("res://seasons.gd")
 const Readings = preload("res://readings.gd")
 const Cafe = preload("res://cafe.gd")
+const Garden = preload("res://garden.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -18,6 +19,7 @@ enum Mood { HAPPY, SURPRISED, DISAPPOINTED }
 enum Line { REQUEST, HINT, FEEDBACK }
 
 var order := Schedule.generate()
+var garden := Garden.new()
 var rooms := Rooms.new()
 var shifts: int:
 	get: return (week - 1) * DAYS + day - 1 + int(stage in PAID)
@@ -247,7 +249,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 13, "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 14, "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -317,6 +319,9 @@ func restore(path: String) -> bool:
 	if data.get("version") == 12:
 		data.version = 13
 		data.recipes = 0
+	if data.get("version") == 13:
+		data.version = 14
+		data.garden = Garden.new().snapshot()
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -332,6 +337,7 @@ func restore(path: String) -> bool:
 	week = data.week
 	debut = data.debut
 	album = data.album
+	garden.restore(data.garden)
 	recipes = data.recipes
 	readings = data.readings
 	track = data.track
@@ -352,7 +358,7 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["order", "weather", "rooms", "seasons"] and not data.get(field) is int:
+		if field not in ["order", "weather", "rooms", "seasons", "garden"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
 		return false
@@ -370,7 +376,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 13 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 14 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false
@@ -388,7 +394,8 @@ func valid(data: Dictionary) -> bool:
 	if data.stage in [Stage.FINAL, Stage.GALLERY] and data.day != DAYS:
 		return false
 	var paid: bool = data.stage in PAID
-	if not Rooms.valid(data.get("rooms"), (data.week - 1) * DAYS + data.day - 1 + int(paid)):
+	var completed_shifts: int = (data.week - 1) * DAYS + data.day - 1 + int(paid)
+	if not Rooms.valid(data.get("rooms"), completed_shifts) or not Garden.valid(data.get("garden"), completed_shifts):
 		return false
 	var available: int = DAYS if data.week > 1 else data.day - 1 + int(paid)
 	if data.decor not in [-1, 0, 1] or data.choices < 0 or data.choices >= (1 << available):

@@ -65,7 +65,10 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 		draw_offer(ui, cx, cy)
 	else:
 		draw_diary(ui, cx, cy)
-	if index == Cafe.ROOM and ui.story.rooms.progress[index] >= 0:
+	if index < 0:
+		ui.action_button(cx - 319, bottom, 282, label, back, true)
+		ui.action_button(cx - 22, bottom, 341, "Во дворик", ui.yard.show)
+	elif index == Cafe.ROOM and ui.story.rooms.progress[index] >= 0:
 		ui.action_button(cx - 319, bottom, 310, label, back, true)
 		ui.action_button(cx + 2, bottom, 317, "Книжное кафе", ui.cafe.show.bind(ui.story))
 	else:

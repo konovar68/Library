@@ -5,6 +5,7 @@ const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
 const Rooms = Story.Rooms
+const Garden = Story.Garden
 const Cafe = Story.Cafe
 const Friends = Story.Friends
 const Letters = Story.Letters
@@ -424,7 +425,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 13
+	old.version = 14
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1290,6 +1291,143 @@ func check_cafe() -> void:
 	check_reset()
 	Story.new().save(save_path)
 
+func enter_yard() -> void:
+	press("Меню")
+	press("Расширение")
+	press("Во дворик")
+
+func check_garden() -> void:
+	var s := Story.new()
+	var g = s.garden
+	g.install(1, 0)
+	check(g.bench == -1 and not g.feed(3, 0) and not g.read(0, 0, 0), "locked garden")
+	for field in ["beds", "bench", "visitor", "birds", "pages"]:
+		var corrupt := s.snapshot()
+		corrupt.garden.erase(field)
+		check(not s.valid(corrupt), "missing garden field")
+	for pair in [["beds", PackedInt32Array([0, 0, 2])], ["beds", PackedInt32Array([0])], ["bench", 1],
+			["bench", 2], ["birds", 4], ["birds", 8], ["visitor", 2], ["pages", 1], ["pages", 64]]:
+		var bad := s.snapshot()
+		bad.garden[pair[0]] = pair[1]
+		check(not s.valid(bad), "bad garden value " + str(pair))
+	s.save(save_path)
+	launch()
+	enter_yard()
+	await capture("YardStart")
+	press("Летние чтения")
+	press(Garden.TALES[0][0])
+	check(game.yard.index == -1, "readings locked")
+	press("Во дворик")
+	press("Скамейки")
+	press("С пледом")
+	check(game.story.garden.bench == -1, "visitors unlock blanket")
+	press("Дубовая")
+	press("Во дворик")
+	press("Цветы")
+	for i in 3:
+		press(Garden.FLOWERS[i])
+		check(game.story.garden.beds[i] == -1, "planted")
+		press("Росток " + Garden.FLOWERS[i])
+		press(Garden.FLOWERS[i])
+		check(game.story.garden.beds[i] == 1, "watering twice does not skip a shift")
+	await capture("Watered")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game.yard.section == -1, "back to garden")
+	press("К птицам")
+	for i in 3:
+		press(Garden.BIRDS[i])
+		for j in 3:
+			if j != Garden.FAVORITES[i]:
+				press(Garden.FOOD[j])
+				check(not game.yard.fed and game.story.garden.visitor != i, "wrong food")
+		await capture("ClueBird%d" % i)
+		press(Garden.FOOD[Garden.FAVORITES[i]])
+		check(game.story.garden.visitor == i and game.sound.song.playing, "feed and sing")
+		await capture("FedBird%d" % i)
+		press("Послушать")
+		press("К кормушке")
+	press("Во дворик")
+	press("Сменить скамейку")
+	press("С пледом")
+	press("Изумрудная")
+	check(game.story.garden.bench == 2, "flower bench still locked")
+	reload_game()
+	check(game.story.garden.blossoms(0) == 0 and game.story.garden.birds == 7, "garden saved")
+	finish_day(game.story)
+	check(game.story.garden.blossoms(game.story.shifts) == 3, "one full shift to bloom")
+	game.persist()
+	reload_game()
+	press("Расширение")
+	press("Во дворик")
+	await capture("YardSpring")
+	press("Скамейки")
+	press("Изумрудная")
+	await capture("YardBenches")
+	check(game.story.garden.bench == 1, "emerald unlocked")
+	press("Во дворик")
+	press("К цветам 0")
+	await capture("YardFlowers")
+	press("Во дворик")
+	press("Летние чтения")
+	await capture("YardBooks")
+	for i in 3:
+		var tale: Array = Garden.TALES[i]
+		press(tale[0])
+		check(game.yard.summer() and game.story.season == 0, "summer only in story")
+		for choice in 2:
+			await capture("GardenStory%d_%d" % [i, choice])
+			press(tale[2 + choice][0])
+			check(game.yard.ending == choice and Garden.count(game.story.garden.pages) == i * 2 + choice + 1, "ending")
+			await capture("GardenEnd%d_%d" % [i, choice])
+			press("Перечитать")
+		press(tale[2][0])
+		press("К историям")
+	check(game.story.garden.pages == 63 and game.story.savings == 2, "all stories and no charges")
+	reload_game()
+	var complete: Dictionary = game.story.garden.snapshot()
+	var late := Story.new()
+	late.garden.restore(complete)
+	for week in [2, 3, 4]:
+		late.week = week
+		late.order = Night.generate(late.wave)
+		late.save(save_path)
+		launch()
+		enter_yard()
+		await capture("YardWeek%d" % week)
+		check(game.story.garden.snapshot() == complete, "garden keeps blooming")
+	late.album = Story.FULL_ALBUM
+	late.readings = (1 << 42) - 1
+	late.rooms.progress[2] = 3
+	late.recipes = Cafe.COMPLETE
+	late.choose(1)
+	late.garden = Garden.new()
+	var old := late.snapshot()
+	old.version = 13
+	old.erase("garden")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == late.snapshot(), "0.14.0 keeps all recipes and endings")
+	press("Меню")
+	press("Звуки · вкл")
+	press("Расширение")
+	press("Во дворик")
+	press("Кормушка")
+	press("Воробей")
+	press("Просо")
+	check(not game.sound.song.playing, "garden respects mute")
+	for step in 3:
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(not game.yard.opened and game.expansion.opened, "back to plan")
+	press("К меню")
+	press("Звуки · выкл")
+	press("Продолжить")
+	check(game.story.selected == 1, "garden preserves book")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -1303,6 +1441,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_garden()
 	await check_cafe()
 	await check_readings()
 	await check_seasons()
