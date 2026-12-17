@@ -12,6 +12,7 @@ const Readings = preload("res://readings.gd")
 const Cafe = preload("res://cafe.gd")
 const Garden = preload("res://garden.gd")
 const Restoration = preload("res://restoration.gd")
+const Achievements = preload("res://achievements.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -61,6 +62,19 @@ var decor := -1
 var framed := -1
 var letters := 0
 var recipes := 0
+var statuette := -1
+
+static func report(data: Dictionary) -> Achievements:
+	var completed: int = (data.day - 1) * Schedule.PER_DAY + data.visitor + int(data.stage != Stage.REQUEST)
+	var paid: int = (data.week - 1) * DAYS + data.day - 1 + int(data.stage in PAID)
+	return Achievements.new(data, completed, paid)
+
+func achievements() -> Achievements:
+	return report(snapshot())
+
+func display_reward(id: int) -> void:
+	if achievements().unlocked(id):
+		statuette = -1 if statuette == id else id
 
 func serve(guest: int, base: int, extra: int) -> bool:
 	if rooms.progress[Cafe.ROOM] < 0 or guest < 0 or guest >= Cafe.ORDERS.size() or visits(guest) == 0:
@@ -251,7 +265,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 15, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 16, "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -327,6 +341,9 @@ func restore(path: String) -> bool:
 	if data.get("version") == 14:
 		data.version = 15
 		data.restoration = Restoration.new().snapshot()
+	if data.get("version") == 15:
+		data.version = 16
+		data.statuette = -1
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -335,6 +352,7 @@ func restore(path: String) -> bool:
 	letters = data.letters
 	rooms.progress = data.rooms.progress
 	rooms.today = data.rooms.today
+	statuette = data.statuette
 	framed = data.framed
 	weather.restore(data.weather)
 	bookmarks = data.bookmarks
@@ -384,7 +402,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 15 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 16 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false
@@ -419,6 +437,8 @@ func valid(data: Dictionary) -> bool:
 	if not Cafe.valid(data.recipes, data, completed):
 		return false
 	if not Letters.valid(data.letters, data.week, data.order, completed):
+		return false
+	if data.statuette != -1 and not Achievements.new(data, completed, completed_shifts).unlocked(data.statuette):
 		return false
 	if data.framed >= 0:
 		if Friends.visits(data.framed, data.week, data.order, completed, data.debut) < Friends.MILESTONES[-1]:

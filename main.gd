@@ -18,6 +18,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var honors := preload("res://achievement_panel.gd").new()
 var workshop := preload("res://workshop.gd").new()
 var yard := preload("res://garden_panel.gd").new()
 var cafe := preload("res://cafe_panel.gd").new()
@@ -110,9 +111,12 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		var decorated: bool = before.seasons != story.seasons.snapshot() or before.rooms.progress != story.rooms.progress
 		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings
 		sound.update(story, reading or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
-		if before != story.snapshot():
+		var after := story.snapshot()
+		if before != after:
 			persist()
 		render()
+		if before != after:
+			honors.notify_gain(self, Story.report(before), Story.report(after))
 		if before.stage == Stage.REQUEST and story.stage == Stage.THANKS:
 			celebrate()
 	)
@@ -257,7 +261,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if workshop.opened:
+	if honors.opened:
+		honors.stage(self, w, desk)
+	elif workshop.opened:
 		workshop.stage(self, w, desk)
 	elif yard.opened:
 		yard.stage(self, w, desk)
@@ -312,6 +318,9 @@ func render() -> void:
 		return
 	if mail.opened:
 		mail.draw(self, center, top, bottom)
+		return
+	if honors.opened:
+		honors.draw(self, center, top, bottom)
 		return
 	if workshop.opened:
 		workshop.draw(self, center, top, bottom)
@@ -372,6 +381,7 @@ func render() -> void:
 		draw_ending(center, top, bottom)
 		return
 
+	honors.counter(self, w, desk)
 	var friend_id := Friends.PORTRAITS.find(story.reader.portrait)
 	if friend_id >= 0:
 		friends.badge(self, friend_id, 255)
@@ -697,6 +707,7 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 		action_button(cx - 285, bottom, 570, "К меню", close_panel)
 		return
 	var y := (top + bottom) / 2 - 303
+	honors.shortcut(self, cx, top)
 	expansion.shortcut(self, cx, y - 47)
 	for i in 2:
 		var enabled := story.music if i == 0 else story.effects
@@ -819,6 +830,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif honors.opened:
+			honors.back()
 		elif workshop.opened:
 			workshop.back()
 		elif yard.opened:

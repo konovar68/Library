@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Story = preload("res://story.gd")
+const Awards = Story.Achievements
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
@@ -40,7 +41,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
+	if game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -426,7 +427,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 15
+	old.version = 16
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1581,6 +1582,131 @@ func check_workshop() -> void:
 	check_reset()
 	Story.new().save(save_path)
 
+func check_honors() -> void:
+	var s := Story.new()
+	check(s.achievements().xp == 0 and s.achievements().level == 1, "initial rank")
+	for i in range(1, Awards.LEVELS.size()):
+		var target: int = Awards.LEVELS[i]
+		check(Awards.level_for(target - 1) == i and Awards.level_for(target) == i + 1, "level boundary")
+	for i in [-2, 0, 5, 6]:
+		s.display_reward(i)
+		check(s.statuette == -1, "cannot equip locked statuette")
+		var bad := s.snapshot()
+		bad.statuette = i
+		check(not s.valid(bad), "bad saved statuette")
+	s.save(save_path)
+	launch()
+	press("Меню")
+	await capture("AwardsMenu")
+	press("Достижения")
+	await capture("NewAwards")
+	press("Из рук в руки")
+	await capture("FirstGoal")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	press("Витрина")
+	press("Король Рыжик")
+	await capture("LockedPrize")
+	check(game.honors.preview == 5 and not game.story.achievements().unlocked(5), "preview only")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	press("К меню")
+	press("Продолжить")
+	var answer: int = s.reader.options.find(s.reader.answer)
+	press(s.book((answer + 1) % 3).title)
+	press("Выдать книгу")
+	check(game.story.achievements().xp == 0, "no points for retry")
+	press(s.book(answer).title)
+	press("Выдать книгу")
+	check(game.story.achievements().xp == 10 and game.story.achievements().level == 2, "first level")
+	check(game.page.has_node("MedalNotice"), "in-game reward feedback")
+	await capture("FirstMedal")
+	reload_game()
+	press("Меню")
+	press("Достижения")
+	press("Витрина")
+	await capture("FirstPrize")
+	press("На стойку")
+	check(game.story.statuette == 0 and game.story.achievements().xp == 10, "first reward only")
+	reload_game()
+	check(game.page.has_node("CounterPrize"), "prize persisted")
+	await capture("Quill")
+	# Старое сохранение с полными коллекциями. Новые медали выдаются за уже сделанное.
+	s.week = 10
+	s.order = Night.generate(s.wave)
+	s.album = Story.FULL_ALBUM
+	s.readings = (1 << 42) - 1
+	s.letters = 1365
+	s.bookmarks = 7
+	s.weather.portraits = 7
+	s.recipes = Cafe.COMPLETE
+	s.rooms.progress.fill(3)
+	s.seasons.progress.fill(3)
+	s.seasons.layout.fill(0)
+	s.garden.beds.fill(1)
+	s.garden.birds = 7
+	s.garden.visitor = 2
+	s.garden.bench = 2
+	s.garden.pages = 63
+	for id in 3:
+		for spot in 6:
+			s.restoration.brush(id, spot)
+		var tiles: PackedInt32Array = s.restoration.pieces[id]
+		for pos in tiles.size():
+			s.restoration.swap(id, pos, tiles.find(pos))
+		for hole in Restoration.PATHS[id]:
+			s.restoration.stitch(id, hole)
+	s.choose(1)
+	var old := s.snapshot()
+	check(s.valid(old), "valid complete save")
+	old.version = 15
+	old.erase("statuette")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	var all: Awards = game.story.achievements()
+	check(game.story.snapshot() == s.snapshot() and all.xp == 900 and all.medals == 45 and all.level == 7, "0.16.0 full credit")
+	check(not game.page.has_node("MedalNotice"), "no duplicate after migration")
+	press("Меню")
+	await capture("LegendMenu")
+	press("Достижения")
+	press("Назад по разделам")
+	check(game.honors.group == 4, "page wrap")
+	press("Дальше по разделам")
+	for group in 5:
+		await capture("Ranks%d" % group)
+		for offset in 3:
+			var id := group * 3 + offset
+			press(Awards.GOALS[id][0])
+			check(game.honors.goal == id and all.tiers[id] == 3, "gold detail")
+			await capture("Medals%d" % id)
+			press("К достижениям")
+		press("Дальше по разделам")
+	check(game.honors.group == 0, "cycle groups")
+	press("Витрина")
+	for i in 6:
+		press(Awards.REWARDS[i])
+		press("На стойку")
+		await capture("Showcase%d" % i)
+		press("К достижениям")
+		press("К меню")
+		press("Продолжить")
+		check(game.story.statuette == i and game.story.achievements().xp == 900, "equip without XP")
+		var prize: Rect2 = game.page.get_node("CounterPrize").get_global_rect()
+		for button in game.page.find_children("*", "Button", true, false):
+			check(not button.get_global_rect().intersects(prize), "clear of controls")
+		await capture("Counter%d" % i)
+		reload_game()
+		check(game.story.statuette == i and game.story.selected == 1, "reward and open book persisted")
+		press("Меню")
+		press("Достижения")
+		press("Витрина")
+		check(game.honors.preview == i, "show equipped reward on return")
+		press("Убрать со стойки")
+		check(game.story.snapshot() == s.snapshot(), "same collections after removing prize")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -1594,6 +1720,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_honors()
 	await check_workshop()
 	await check_garden()
 	await check_cafe()
