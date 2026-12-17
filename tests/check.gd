@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Story = preload("res://story.gd")
+const Home = Story.Apartment
 const City = Story.City
 const Awards = Story.Achievements
 const Catalog = preload("res://catalog.gd")
@@ -42,10 +43,12 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
+	if game.apartment.opened or game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
+			if game.apartment.opened and labels[i].text in Home.PARTS:
+				check(labels[i].get_line_count() == 1, "single line category " + labels[i].text)
 			for j in i:
 				check(not rect.intersects(labels[j].get_global_rect()), id + " overlapping text " + labels[i].text)
 	if game.page.has_node("Speech"):
@@ -428,7 +431,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 18
+	old.version = 19
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1590,6 +1593,142 @@ func next_day(s) -> void:
 	if s.stage == Stage.FINAL:
 		s.next_week()
 
+func check_apartment() -> void:
+	var s := Story.new()
+	s.staff.hire(0, s)
+	s.staff.assign(0, 0, s)
+	s.choose(1)
+	s.city.progress[2] = 3
+	var old := s.snapshot()
+	old.version = 18
+	old.erase("home")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot(), "upgrade from 0.19.0")
+	press("Меню")
+	await capture("ApartmentMenu")
+	press("Домой")
+	await capture("HomeFirst")
+	press("Погладить Рыжика")
+	check(game.sound.purr.playing, "purr at home")
+	await capture("HomePet")
+	press("Кровать")
+	press("Полночь")
+	await capture("HomeLocked")
+	check(game.story.snapshot() == s.snapshot(), "free preview without money")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game.apartment.opened and game.apartment.preview < 0, "back cancels preview")
+	press("Почитать")
+	press("‹")
+	check(game.apartment.page == 3, "one city book")
+	await capture("HomeTownBook")
+	press("›")
+	check(game.apartment.page == 0, "book wrap")
+	await capture("HomeRead")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	press("Продолжить")
+	check(game.story.snapshot() == s.snapshot(), "return to reader, assignment and city unchanged")
+	s = Story.new()
+	check(not s.home.install(0, 1, s.savings), "no overdraft")
+	for bad in [-1, 3, 10]:
+		check(not s.home.install(0, bad, 20), "bad variant")
+	for bad in [-1, 5, 6]:
+		check(not s.home.install(bad, 0, 20), "bad category")
+	var broken := s.snapshot()
+	broken.home.equipped[2] = 1
+	check(not s.valid(broken), "equipped but not owned")
+	broken.home.purchases = 1 << 4
+	check(not s.valid(broken), "purchases exceed budget")
+	for invalid in [null, {}, 4, {"purchases": 0, "equipped": PackedInt32Array([1])}]:
+		broken.home = invalid
+		check(not s.valid(broken), "corrupt apartment")
+	finish_day(s)
+	s.save(save_path)
+	launch()
+	press("Меню")
+	press("Домой")
+	press("Рыжик")
+	press("Корзинка")
+	await capture("HomeOffer")
+	press("Отмена")
+	check(game.story.savings == 2, "cancel purchase")
+	press("Корзинка")
+	press("Купить за 2 звезды")
+	check(game.story.savings == 0 and game.story.home.equipped[4] == 1, "spend exact amount")
+	reload_game()
+	press("Расширение")
+	press("Детский уголок")
+	check(not game.story.rooms.purchase(0, game.story.shifts, game.story.extra_funds), "cannot double spend")
+	press("К помещениям")
+	press("В зал")
+	check(game.story.savings == 0, "empty bank after browsing")
+	s = Story.new()
+	for day in 21:
+		finish_day(s)
+		next_day(s)
+	s.city.progress.fill(6)
+	s.save(save_path)
+	launch()
+	press("Меню")
+	press("Домой")
+	var budget := s.savings
+	for id in [1, 2]:
+		for part in Home.PARTS.size():
+			press(Home.PARTS[part])
+			press(Home.ITEMS[part][id])
+			await capture("HomeTry%d_%d" % [part, id])
+			check(game.story.savings == budget and game.apartment.preview == id, "preview before purchase")
+			var cost: int = Home.PRICES[part][id]
+			press("Купить за %d %s" % [cost, "звезды" if cost < 5 else "звёзд"])
+			budget -= cost
+			check(game.story.home.equipped[part] == id and game.story.savings == budget, "decor applied")
+			check(not game.story.home.install(part, id, budget), "no repeat charge")
+		await capture("HomeTheme%d" % id)
+		reload_game()
+		press("Меню")
+		press("Домой")
+	check(game.story.savings == 5, "all decor purchased")
+	press("Почитать")
+	for i in 12:
+		check(game.apartment.page == i, "all stories available")
+		await capture("AtHome%d" % i)
+		press("›")
+	press("В квартиру")
+	for part in Home.PARTS.size():
+		press(Home.PARTS[part])
+		for id in [0, 1, 2]:
+			press(Home.ITEMS[part][id])
+			press("Применить")
+			check(game.story.savings == budget and game.story.home.equipped[part] == id, "reuse without charge")
+	press("К меню")
+	press("Расширение")
+	press("Зимний сад")
+	press("Открыть за 4 звезды")
+	check(game.story.savings == 1, "shared balance")
+	reload_game()
+	check(game.story.home.purchases == 1023, "all items restored after expansion")
+	for mask in 1024:
+		var home := Home.new()
+		var total := 0
+		for i in 10:
+			if mask & (1 << i):
+				var part := floori(i / 2.0)
+				total += Home.PRICES[part][1 + i % 2]
+				home.install(part, 1 + i % 2, 42 - Home.cost(home.purchases))
+		check(home.purchases == mask and Home.cost(mask) == total and Home.valid(home.snapshot()), "apartment combinations")
+	for n in 243:
+		var state := n
+		for part in 5:
+			game.story.home.equipped[part] = state % 3
+			state = floori(state / 3.0)
+		check(game.story.valid(game.story.snapshot()) and game.story.savings == 1, "all layouts valid")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func check_city() -> void:
 	var s := Story.new()
 	s.staff.hire(0, s)
@@ -1980,6 +2119,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_apartment()
 	await check_city()
 	await check_staff()
 	await check_honors()

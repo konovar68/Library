@@ -30,7 +30,7 @@ func enter(id: int, rooms) -> void:
 	select(rooms.progress[id] if rooms.available(id) else maxi(rooms.progress[id] - 1, 0))
 
 func unlock(story) -> void:
-	if story.rooms.purchase(index, story.shifts, story.staff.earnings):
+	if story.rooms.purchase(index, story.shifts, story.extra_funds):
 		select(0)
 
 func answer(choice: int, rooms) -> void:

@@ -18,6 +18,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var apartment := preload("res://apartment_panel.gd").new()
 var walk := preload("res://city_panel.gd").new()
 var team := preload("res://staff_panel.gd").new()
 var honors := preload("res://achievement_panel.gd").new()
@@ -211,6 +212,8 @@ func render() -> void:
 	var center := w / 2
 	var extra := h - 1280
 	var desk := 437 + extra * 0.62
+	if apartment.opened:
+		desk = minf(desk, w * 0.75)
 	var bottom := h - 146 - extra * 0.06
 	var shelf := bottom - 113 - extra * 0.03
 	var top := desk + 12
@@ -263,7 +266,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if walk.opened:
+	if apartment.opened:
+		apartment.stage(self, w, desk)
+	elif walk.opened:
 		walk.stage(self, w, desk)
 	elif team.opened:
 		team.stage(self, w, desk)
@@ -324,6 +329,9 @@ func render() -> void:
 		return
 	if mail.opened:
 		mail.draw(self, center, top, bottom)
+		return
+	if apartment.opened:
+		apartment.draw(self, center, top, bottom)
 		return
 	if walk.opened:
 		walk.draw(self, center, top, bottom)
@@ -749,8 +757,9 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 	box(page, letters, mail.SEAL, 46, HONEY, 7)
 	caption(page, letters, "Письма · %d/6" % story.postcard_count(), 26, PAPER, true)
 	touch(page, letters, "Письма на полях", mail.show)
-	action_button(cx - 317, bottom, 263, "В город", walk.show, true)
-	action_button(cx - 38, bottom, 355, "Продолжить", toggle_menu)
+	action_button(cx - 336, bottom, 188, "В город", walk.show, true)
+	action_button(cx - 134, bottom, 185, "Домой", apartment.show, true)
+	action_button(cx + 65, bottom, 271, "Продолжить", toggle_menu)
 
 func draw_album(cx: float, top: float, bottom: float) -> void:
 	var cy := (top + bottom) / 2 - 20
@@ -846,6 +855,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif apartment.opened:
+			apartment.back()
 		elif walk.opened:
 			walk.back()
 		elif team.opened:

@@ -12,6 +12,7 @@ const Readings = preload("res://readings.gd")
 const Cafe = preload("res://cafe.gd")
 const Garden = preload("res://garden.gd")
 const Restoration = preload("res://restoration.gd")
+const Apartment = preload("res://apartment.gd")
 const City = preload("res://city.gd")
 const Staff = preload("res://staff.gd")
 const Achievements = preload("res://achievements.gd")
@@ -24,14 +25,17 @@ enum Line { REQUEST, HINT, FEEDBACK }
 
 var order := Schedule.generate()
 var restoration := Restoration.new()
+var home := Apartment.new()
 var city := City.new()
 var staff := Staff.new()
 var garden := Garden.new()
 var rooms := Rooms.new()
 var shifts: int:
 	get: return (week - 1) * DAYS + day - 1 + int(stage in PAID)
+var extra_funds: int:
+	get: return staff.earnings - Apartment.cost(home.purchases)
 var savings: int:
-	get: return Rooms.balance(shifts, rooms.progress) + staff.earnings
+	get: return Rooms.balance(shifts, rooms.progress) + extra_funds
 var weather := Weather.new()
 var sky: int:
 	get: return weather.forecast[day - 1]
@@ -270,7 +274,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 18, "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 19, "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -355,6 +359,9 @@ func restore(path: String) -> bool:
 	if data.get("version") == 17:
 		data.version = 18
 		data.city = City.new().progress
+	if data.get("version") == 18:
+		data.version = 19
+		data.home = Apartment.new().snapshot()
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -363,6 +370,7 @@ func restore(path: String) -> bool:
 	letters = data.letters
 	rooms.progress = data.rooms.progress
 	rooms.today = data.rooms.today
+	home.restore(data.home)
 	city.progress = data.city
 	staff.restore(data.staff)
 	statuette = data.statuette
@@ -395,7 +403,7 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
+		if field not in ["home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
 		return false
@@ -415,7 +423,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 18 or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 19 or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false
@@ -436,7 +444,10 @@ func valid(data: Dictionary) -> bool:
 	var completed_shifts: int = (data.week - 1) * DAYS + data.day - 1 + int(paid)
 	if not Staff.valid(data.get("staff"), completed_shifts):
 		return false
-	if not Rooms.valid(data.get("rooms"), completed_shifts, data.staff.earnings) or not Garden.valid(data.get("garden"), completed_shifts):
+	if not Apartment.valid(data.get("home")):
+		return false
+	var extra: int = data.staff.earnings - Apartment.cost(data.home.purchases)
+	if not Rooms.valid(data.get("rooms"), completed_shifts, extra) or not Garden.valid(data.get("garden"), completed_shifts):
 		return false
 	if data.staff.jobs[Staff.Worker.BARISTA] >= 0 and data.rooms.progress[Cafe.ROOM] < 0:
 		return false
