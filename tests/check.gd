@@ -5,6 +5,7 @@ const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
 const Night = Story.Night
 const Rooms = Story.Rooms
+const Cafe = Story.Cafe
 const Friends = Story.Friends
 const Letters = Story.Letters
 const Readings = Story.Readings
@@ -423,7 +424,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 12
+	old.version = 13
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1158,6 +1159,137 @@ func check_readings() -> void:
 	check_reset()
 	Story.new().save(save_path)
 
+func check_cafe() -> void:
+	var s := Story.new()
+	check(not s.serve(0, 1, 2), "locked cafe")
+	for day in 3:
+		finish_day(s)
+		s.advance()
+		if day == 0:
+			s.advance()
+	check(s.shifts == 3 and not s.serve(0, 1, 2), "cafe requires room")
+	var bad := s.snapshot()
+	bad.recipes = 1
+	check(not s.valid(bad), "closed cafe cannot have recipes")
+	s.save(save_path)
+	launch()
+	press("Меню")
+	press("Расширение")
+	press("Кофейня")
+	press("Открыть за 6 звёзд")
+	press("Книжное кафе")
+	check(game.story.visits(game.cafe.guest) > 0, "met at counter")
+	await capture("CafeWelcome")
+	press("Рецепты · 0/9")
+	press("Зоя")
+	check(game.cafe.book and not game.cafe.note.is_empty(), "stranger locked")
+	await capture("CafeEarly")
+	press("Соня")
+	press("Малина")
+	press("Какао")
+	game.story.effects = 0
+	press("Подать")
+	check(not game.sound.bell.playing, "bell respects settings")
+	check(game.story.recipes == 1 and game.story.rooms.available(2), "independent of daily tasks")
+	check(game.story.savings == 0 and not game.story.serve(8, 2, 0), "unmet reader")
+	bad = game.story.snapshot()
+	bad.recipes |= 1 << 8
+	check(not game.story.valid(bad), "unmet reader in save")
+	reload_game()
+	check(game.story.recipes == 1, "first recipe persists")
+	# Игрок обновился после ночных чтений, в середине заказа за стойкой.
+	s.week = 4
+	s.order = Night.generate(s.wave)
+	s.album = Story.FULL_ALBUM
+	s.readings = (1 << 42) - 1
+	s.rooms.progress[2] = 3
+	s.choose(1)
+	var old := s.snapshot()
+	old.version = 12
+	old.erase("recipes")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot(), "0.13.0 keeps open book, rooms and endings")
+	for mask in [-1, 512]:
+		bad = s.snapshot()
+		bad.recipes = mask
+		check(not s.valid(bad), "invalid recipe bits")
+	check(not s.serve(-1, 0, 0) and not s.serve(9, 0, 0) and not s.serve(0, 0, 5), "invalid order")
+	var dishes := {}
+	for i in Cafe.ORDERS.size():
+		var id: int = Cafe.ORDERS[i][0]
+		dishes[id] = true
+		for option in 9:
+			if id != option:
+				check(not s.serve(i, floori(option / 3.0), option % 3) and s.recipes == 0, "wrong combination")
+	check(dishes.size() == 9, "one favorite per reader")
+	press("Меню")
+	press("Расширение")
+	press("Кофейня")
+	await capture("CafeDoor")
+	press("Книжное кафе")
+	press("Рецепты · 0/9")
+	await capture("CafeGuests")
+	press("Соня")
+	press("Кекс")
+	press("Мята")
+	press("Подать")
+	check(not game.cafe.hint.is_empty() and not game.cafe.served, "wrong order")
+	press("Какао")
+	press("Подать")
+	await capture("CafeHint")
+	check(game.story.recipes == 0 and game.cafe.base == 1, "keep selection")
+	press("Рецепты · 0/9")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game.cafe.base == 1 and game.cafe.extra == 0 and not game.cafe.book, "return to tray")
+	for n in 9:
+		var i: int = game.cafe.guest
+		var id: int = Cafe.ORDERS[i][0]
+		check((game.story.recipes & (1 << i)) == 0, "prefer undiscovered recipes")
+		press(Cafe.BASES[floori(id / 3.0)])
+		press(Cafe.EXTRAS[id % 3])
+		await capture("CafeOrder%d" % i)
+		press("Подать")
+		check(game.cafe.served and game.cafe.fresh and Cafe.count(game.story.recipes) == n + 1, "served")
+		check(game.sound.bell.playing, "bell after serving")
+		await capture("CafeServed%d" % i)
+		if n < 8:
+			press("Следующий гость")
+	s.recipes = Cafe.COMPLETE
+	check(game.story.snapshot() == s.snapshot(), "queue and stars unchanged")
+	reload_game()
+	press("Меню")
+	press("Расширение")
+	press("Кофейня")
+	press("Книжное кафе")
+	press("Рецепты · 9/9")
+	await capture("CafeChef")
+	press("Погладить Рыжика")
+	await capture("CafePurr")
+	check(not game.cafe.note.is_empty(), "chef reward")
+	for i in 9:
+		press(Friends.person(i).name)
+		check(game.cafe.page == i, "open recipe")
+		await capture("CafeRecipe%d" % i)
+		press("К рецептам")
+	press("Соня")
+	press("Пригласить снова")
+	press("Какао")
+	press("Малина")
+	press("Подать")
+	check(game.cafe.served and not game.cafe.fresh and game.story.snapshot() == s.snapshot(), "replay")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(not game.cafe.opened and game.expansion.index == 2, "return to diary")
+	press("К помещениям")
+	press("К меню")
+	press("Продолжить")
+	check(game.story.selected == 1, "resume counter")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -1171,6 +1303,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_cafe()
 	await check_readings()
 	await check_seasons()
 	await check_mail()

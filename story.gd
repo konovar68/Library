@@ -9,6 +9,7 @@ const Rooms = preload("res://rooms.gd")
 const Letters = preload("res://letters.gd")
 const Seasons = preload("res://seasons.gd")
 const Readings = preload("res://readings.gd")
+const Cafe = preload("res://cafe.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -55,6 +56,17 @@ var last_try := -1
 var decor := -1
 var framed := -1
 var letters := 0
+var recipes := 0
+
+func serve(guest: int, base: int, extra: int) -> bool:
+	if rooms.progress[Cafe.ROOM] < 0 or guest < 0 or guest >= Cafe.ORDERS.size() or visits(guest) == 0:
+		return false
+	if base < 0 or base >= Cafe.BASES.size() or extra < 0 or extra >= Cafe.EXTRAS.size():
+		return false
+	if base * Cafe.EXTRAS.size() + extra != Cafe.ORDERS[guest][0]:
+		return false
+	recipes |= 1 << guest
+	return true
 
 func can_read() -> bool:
 	return week >= 3 and album == FULL_ALBUM
@@ -235,7 +247,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 12, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 13, "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -302,6 +314,9 @@ func restore(path: String) -> bool:
 	if data.get("version") == 11:
 		data.version = 12
 		data.readings = 0
+	if data.get("version") == 12:
+		data.version = 13
+		data.recipes = 0
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -317,6 +332,7 @@ func restore(path: String) -> bool:
 	week = data.week
 	debut = data.debut
 	album = data.album
+	recipes = data.recipes
 	readings = data.readings
 	track = data.track
 	order = data.order
@@ -354,7 +370,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 12 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 13 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false
@@ -385,6 +401,8 @@ func valid(data: Dictionary) -> bool:
 	if data.framed < -1 or data.framed >= Friends.PORTRAITS.size():
 		return false
 	var completed := pos + int(data.stage != Stage.REQUEST)
+	if not Cafe.valid(data.recipes, data, completed):
+		return false
 	if not Letters.valid(data.letters, data.week, data.order, completed):
 		return false
 	if data.framed >= 0:

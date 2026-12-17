@@ -8,6 +8,7 @@ var fade: Tween
 var active_sky := -1
 var music := AudioStreamPlayer.new()
 var pages := AudioStreamPlayer.new()
+var bell := AudioStreamPlayer.new()
 var purr := AudioStreamPlayer.new()
 
 func _ready() -> void:
@@ -20,6 +21,9 @@ func _ready() -> void:
 	purr.stream = preload("res://assets/purr.wav")
 	purr.volume_db = -6
 	add_child(purr)
+	bell.stream = preload("res://assets/bell.wav")
+	bell.volume_db = -13
+	add_child(bell)
 	add_child(outside)
 
 func listen(sky: int) -> void:
@@ -54,6 +58,7 @@ func update(story, turn_page := false) -> void:
 	if not story.effects:
 		pages.stop()
 		purr.stop()
+		bell.stop()
 	elif turn_page:
 		pages.pitch_scale = randf_range(0.94, 1.06)
 		pages.play()

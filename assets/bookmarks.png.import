@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/bookmarks.png-ec3fcdea54d5142879e5e0fef7f5986
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

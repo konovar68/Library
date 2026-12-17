@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Rooms = preload("res://rooms.gd")
+const Cafe = preload("res://cafe.gd")
 const BRICK := Color("#873c30")
 var opened := false
 var index := -1
@@ -64,7 +65,11 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 		draw_offer(ui, cx, cy)
 	else:
 		draw_diary(ui, cx, cy)
-	ui.action_button(cx - 285, bottom, 570, label, back, true)
+	if index == Cafe.ROOM and ui.story.rooms.progress[index] >= 0:
+		ui.action_button(cx - 319, bottom, 310, label, back, true)
+		ui.action_button(cx + 2, bottom, 317, "Книжное кафе", ui.cafe.show.bind(ui.story))
+	else:
+		ui.action_button(cx - 285, bottom, 570, label, back, true)
 
 func draw_plan(ui, cx: float, cy: float) -> void:
 	var rooms = ui.story.rooms
@@ -87,6 +92,8 @@ func draw_plan(ui, cx: float, cy: float) -> void:
 			status = "Задание · %d из 3" % (count + 1)
 		else:
 			status = "Дневник · %d из 3" % count
+		if i == Cafe.ROOM and count == Rooms.PAGES:
+			status = "Рецепты · %d/9" % Cafe.count(ui.story.recipes)
 		var ready: bool = count < 0 and ui.story.savings >= Rooms.PRICES[i]
 		var color = ui.TEAL if count >= 0 else (BRICK if ready else ui.VIOLET)
 		ui.box(ui.page, rect, color, 16, ui.HONEY, 4)
