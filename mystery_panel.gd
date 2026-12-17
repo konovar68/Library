@@ -12,6 +12,8 @@ const GOLD := Color("#ffcf72")
 const ACTIONS := ["Вскрыть конверт", "Прочесть записку", "Послушать кита", "Осмотреть печати", "Взять билет", "Собрать имя"]
 const NEXT := ["Спуститься по лестнице", "Войти в первую книгу", "Открыть книгу сада", "Сесть в трамвай", "Войти в тайный зал", "Прочесть последнюю строчку"]
 enum Screen { COVER, CHAPTER, ARCHIVE, MEMORY }
+var sequel := preload("res://afterword_panel.gd").new()
+var journal := false
 var opened := false
 var screen := Screen.COVER
 var memory := -1
@@ -20,11 +22,19 @@ var play_signal := false
 
 func show() -> void:
 	opened = true
+	journal = false
+	sequel.id = -1
 	screen = Screen.COVER
 	hint = false
 	play_signal = false
 
 func back() -> void:
+	if journal:
+		journal = false
+		return
+	if sequel.id >= 0:
+		sequel.back()
+		return
 	match screen:
 		Screen.COVER: opened = false
 		Screen.MEMORY: screen = Screen.ARCHIVE
@@ -40,6 +50,9 @@ func resume(ui) -> void:
 func replay(ui) -> void:
 	ui.story.mystery.replay()
 	resume(ui)
+
+func open_journal() -> void:
+	journal = true
 
 func archive() -> void:
 	screen = Screen.ARCHIVE
@@ -109,7 +122,8 @@ func stage(ui, w: float, desk: float) -> void:
 		scene = 3
 	elif screen == Screen.MEMORY:
 		scene = 7 + memory
-	ui.picture(illustration(scene), Rect2(0, 0, w, desk + 2))
+	var art := sequel.art(sequel.id) if sequel.id >= 0 else illustration(scene)
+	ui.picture(art, Rect2(0, 0, w, desk + 2))
 	ui.page.add_child(ui.SeasonEffect.new(1, Rect2(0, 0, w, desk)))
 
 func draw(ui, cx: float, top: float, bottom: float) -> void:
@@ -125,14 +139,25 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 	ui.box(ui.page, Rect2(cx - 334, top, 668, bottom - top - 38), ui.PAPER, 32, ui.HONEY, 8)
 	var tag := Rect2(cx - 304, top - 35, 608, 70)
 	ui.box(ui.page, tag, PLUM, 35, ui.HONEY, 5)
+	if sequel.id >= 0:
+		sequel.draw(ui, cx, cy, top, bottom)
+		return
+	if journal:
+		draw_journal(ui, run, cx, cy, tag, bottom)
+		return
+	if screen in [Screen.COVER, Screen.CHAPTER]:
+		var badge := Rect2(cx - 331, 52, 267, 89)
+		ui.box(ui.page, badge, PLUM, 43, ui.HONEY, 5)
+		ui.caption(ui.page, badge, "Дневник улик", 26, ui.PAPER, true)
+		ui.touch(ui.page, badge, "Дневник улик", open_journal)
 	ui.caption(ui.page, tag, title, 32, ui.PAPER, true)
 	match screen:
 		Screen.COVER: draw_cover(ui, run, cx, cy)
 		Screen.ARCHIVE: draw_archive(ui, run, cx, cy)
-		Screen.MEMORY: draw_ending(ui, memory, cx, cy)
+		Screen.MEMORY: draw_ending(ui, run, memory, cx, cy)
 		Screen.CHAPTER:
 			if run.phase == Phase.FINISHED:
-				draw_ending(ui, Tale.ending(run.decisions), cx, cy)
+				draw_ending(ui, run, Tale.ending(run.decisions), cx, cy)
 			else:
 				draw_chapter(ui, run, cx, cy)
 	var label := "К меню" if screen == Screen.COVER else ("К финалам" if screen == Screen.MEMORY else "К обложке")
@@ -247,23 +272,49 @@ func note(label: Label, key: int, ui) -> void:
 	if ui.story.effects:
 		ui.sound.pluck(0, 2 if key == 0 else 0)
 
-func draw_ending(ui, id: int, cx: float, cy: float) -> void:
-	ui.caption(ui.page, Rect2(cx - 283, cy - 243, 566, 70), "Финал %d из 3" % (id + 1), 29, ui.TEAL, true)
-	ui.caption(ui.page, Rect2(cx - 288, cy - 161, 576, 361), Tale.ENDINGS[id], 28, ui.INK)
-	for i in [-1, 0, 1]:
-		ui.star(Vector2(cx + 59 * i, cy + 247), 23 if i == 0 else 14)
+func draw_ending(ui, run: Tale, id: int, cx: float, cy: float) -> void:
+	ui.caption(ui.page, Rect2(cx - 283, cy - 274, 566, 60), "Финал %d из 3" % (id + 1), 29, ui.TEAL, true)
+	ui.caption(ui.page, Rect2(cx - 288, cy - 210, 576, 351), Tale.ENDINGS[id], 26, ui.INK)
+	var progress = ui.story.afterword
+	var title := "Снять картину" if progress.painting == id else "Повесить дома"
+	for i in 2:
+		var rect := Rect2(cx - 312 + 319 * i, cy + 187, 305, 96)
+		var action: Callable = progress.display.bind(id, run.endings) if i == 0 else sequel.open.bind(id, ui)
+		var label := title if i == 0 else "Послесловие"
+		ui.box(ui.page, rect, PLUM if i == 0 else ui.TEAL, 43, ui.HONEY, 5)
+		ui.caption(ui.page, rect, label, 26, ui.PAPER, true)
+		ui.touch(ui.page, rect, label, action)
 
 func draw_archive(ui, run: Tale, cx: float, cy: float) -> void:
-	ui.caption(ui.page, Rect2(cx - 297, cy - 272, 594, 70), "Три решения меняют последнюю страницу.", 25, ui.INK)
+	var progress = ui.story.afterword
+	if progress.count() == 3:
+		ui.action_button(cx - 280, cy - 273, 560, "В звёздную башню", sequel.open.bind(3, ui))
+	else:
+		var tip := "Три решения меняют последнюю страницу."
+		if run.endings:
+			tip = "Откройте финал · Послесловия %d/3" % progress.count()
+		ui.caption(ui.page, Rect2(cx - 297, cy - 272, 594, 70), tip, 25, ui.INK)
 	for i in Tale.END_NAMES.size():
-		var y := cy - 186 + i * 164
+		var y := cy - 163 + i * 158
 		var rect := Rect2(cx - 303, y, 606, 151)
 		if run.has_ending(i):
 			ui.box(ui.page, rect, ui.TEAL, 16, ui.HONEY, 4)
 			ui.picture(illustration(7 + i), Rect2(cx - 295, y + 9, 178, 133))
-			ui.caption(ui.page, Rect2(cx - 110, y, 401, 151), Tale.END_NAMES[i] + "  ›", 26, ui.PAPER, true)
+			ui.caption(ui.page, Rect2(cx - 110, y, 401, 151), Tale.END_NAMES[i] + ("  ★" if progress.solved(i) else "  ›"), 24, ui.PAPER, true)
 			ui.touch(ui.page, rect, Tale.END_NAMES[i], recall.bind(i, run))
 		else:
 			ui.box(ui.page, rect, PLUM, 16, ui.HONEY, 4)
 			ui.caption(ui.page, Rect2(cx - 284, y + 7, 568, 53), "Финал %d · Закрыт" % (i + 1), 25, GOLD, true)
 			ui.caption(ui.page, Rect2(cx - 278, y + 61, 556, 85), Tale.END_HINTS[i], 24, ui.PAPER)
+
+func draw_journal(ui, run: Tale, cx: float, cy: float, tag: Rect2, bottom: float) -> void:
+	ui.caption(ui.page, tag, "Дневник улик · %d/6" % run.clue_count(), 30, ui.PAPER, true)
+	for i in 6:
+		var rect := Rect2(cx - 306, cy - 265 + 91 * i, 612, 84)
+		var found := i < run.clue_count()
+		ui.box(ui.page, rect, ui.TEAL if found else Color("#edd2a6"), 16)
+		var line := run.journal_entry(i) if found else "Глава %d · Пока нет записи" % (i + 1)
+		if i == run.chapter and not found:
+			line = "Сейчас · " + Tale.TITLES[i]
+		ui.caption(ui.page, rect.grow(-6), line, 25, ui.PAPER if found else ui.INK)
+	ui.action_button(cx - 280, bottom, 560, "Закрыть дневник", back, true)

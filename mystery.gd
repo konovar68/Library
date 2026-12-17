@@ -149,3 +149,21 @@ static func valid(data) -> bool:
 	if data.decisions < 0 or data.decisions >= (1 << choices) or data.endings < 0 or data.endings > 7:
 		return false
 	return data.phase != Phase.FINISHED or (data.chapter == 5 and (data.endings & (1 << ending(data.decisions))) != 0)
+
+# Записи выводятся из текущего прохождения. Варианты из других веток не раскрываем.
+func clue_count() -> int:
+	return chapter + int(phase in [Phase.CHOICE, Phase.RESULT, Phase.FINISHED])
+
+func journal_entry(i: int) -> String:
+	if i < 0 or i >= clue_count():
+		return ""
+	if i == 0:
+		return "ЧАСЫ · За циферблатом нашлась лестница."
+	if i == 1:
+		return "Каталог · Маяк, сад, трамвай."
+	if i == 5:
+		return "Зал · Имя ласточки — Искорка."
+	var picked := "Решение впереди"
+	if i < chapter or phase == Phase.RESULT:
+		picked = OPTIONS[i - 2][(decisions >> (i - 2)) & 1]
+	return "%s · %s" % [FRAGMENTS[i - 2], picked]

@@ -9,6 +9,7 @@ const MELODIES := [
 ]
 const AMBIENCE = [preload("res://assets/rain.ogg"), preload("res://assets/leaves.ogg"), preload("res://assets/snow.ogg")]
 
+var effects_gain := 0.0
 var outside := AudioStreamPlayer.new()
 var fade: Tween
 var active_sky := -1
@@ -54,7 +55,7 @@ func listen(sky: int) -> void:
 		outside.stream = AMBIENCE[sky]
 		outside.volume_db = -52
 		outside.play()
-		fade.tween_property(outside, "volume_db", -17, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		fade.tween_property(outside, "volume_db", -17 + effects_gain, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func pluck(book: int, n: int) -> void:
 	thread.pitch_scale = pow(2.0, MELODIES[book][n] / 12.0)
@@ -70,6 +71,13 @@ func pet() -> void:
 		purr.play()
 
 func update(story, turn_page := false) -> void:
+	music.volume_db = -10 + linear_to_db(story.music_level / 5.0)
+	effects_gain = linear_to_db(story.effects_level / 5.0)
+	pages.volume_db = -9 + effects_gain
+	purr.volume_db = -6 + effects_gain
+	bell.volume_db = -13 + effects_gain
+	song.volume_db = -13 + effects_gain
+	thread.volume_db = -11 + effects_gain
 	if music.stream != TRACKS[story.track]:
 		music.stop()
 		music.stream = TRACKS[story.track]

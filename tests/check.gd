@@ -44,7 +44,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.campaign.opened or game.apartment.opened or game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
+	if game.guide.mode != game.guide.Mode.CLOSED or game.campaign.opened or game.apartment.opened or game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -432,7 +432,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 20
+	old.version = 21
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1594,6 +1594,150 @@ func next_day(s) -> void:
 	if s.stage == Stage.FINAL:
 		s.next_week()
 
+func check_more_stories() -> void:
+	var s := Story.new()
+	s.choose(1)
+	s.mystery.endings = 7
+	s.mystery.chapter = 5
+	s.mystery.phase = Mystery.Phase.LOCK
+	s.mystery.decisions = 5
+	s.mystery.matched = 1
+	var old := s.snapshot()
+	old.version = 20
+	for field in ["music_level", "effects_level", "afterword"]:
+		old.erase(field)
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot(), "upgrade from 0.21.0 with clues and endings")
+	for key in ["effects_level", "music_level"]:
+		for value in [0, 6, null]:
+			var bad := s.snapshot()
+			bad[key] = value
+			check(not s.valid(bad), "bad volume")
+	var locked := Story.Afterword.new()
+	locked.display(0, 0)
+	locked.move(1, 0, 0)
+	check(locked.snapshot() == s.afterword.snapshot(), "no access to locked reward or puzzle")
+	for board in [PackedInt32Array([0]), PackedInt32Array([-1, 0, 0]), PackedInt32Array([0, 64, 0]), null]:
+		var data := s.snapshot()
+		data.afterword.boards = board
+		check(not s.valid(data), "bad afterword board")
+	check(not Story.Afterword.valid({"painting": 0, "boards": locked.boards}, 6), "locked painting")
+	press("Меню")
+	press("Обучение")
+	await capture("GuideStart")
+	press("Что ты будешь печь?")
+	await capture("GuidePick")
+	press(Catalog.BOOKS.garden.title)
+	press("Выдать книгу")
+	check(game.guide.retry, "tutorial feedback")
+	await capture("GuideRetry")
+	for i in [1, 2]:
+		var book: Dictionary = Catalog.BOOKS[game.guide.BOOKS[i]]
+		press(book.title)
+		await capture("GuideSummary%d" % i)
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check(game.guide.step == game.guide.Step.SELECT, "back to practice")
+	press(Catalog.BOOKS.fox.title)
+	press("Выдать книгу")
+	await capture("GuideSuccess")
+	press("Что дальше?")
+	await capture("GuideNext")
+	press("Повторить урок")
+	press("К меню")
+	check(s.snapshot() == game.story.snapshot(), "practice leaves current shift intact")
+	press("Громкость")
+	press("Музыка 40")
+	press("Звуки 60")
+	await capture("Levels")
+	var music_db: float = game.sound.music.volume_db
+	var pages_db: float = game.sound.pages.volume_db
+	check(is_equal_approx(music_db, -10 + linear_to_db(0.4)), "music volume")
+	check(is_equal_approx(pages_db, -9 + linear_to_db(0.6)), "effects volume")
+	press("Музыка 0")
+	press("Звуки 0")
+	await capture("LevelsOff")
+	reload_game()
+	check(not game.sound.music.playing and not game.story.effects, "mute saved")
+	press("Меню")
+	press("Музыка · выкл")
+	press("Звуки · выкл")
+	check(game.sound.music.volume_db == music_db and game.sound.pages.volume_db == pages_db, "restore last volume")
+	press(Mystery.TITLE)
+	press("Продолжить историю")
+	press("Дневник улик")
+	await capture("ClueJournal")
+	check(game.story.mystery.clue_count() == 5 and game.story.mystery.journal_entry(5).is_empty(), "no spoilers")
+	for i in 3:
+		check(Mystery.OPTIONS[i][[1, 0, 1][i]] in game.story.mystery.journal_entry(i + 2), "journal route")
+	press("Закрыть дневник")
+	check(game.story.mystery.snapshot() == s.mystery.snapshot(), "journal leaves puzzle intact")
+	press("К обложке")
+	press("Финалы · 3/3")
+	for id in 3:
+		press(Mystery.END_NAMES[id])
+		press("Повесить дома")
+		check(game.story.afterword.painting == id, "display unlocked painting")
+		press("Послесловие")
+		await capture("Sequel%d" % id)
+		press("Помочь Рыжику")
+		press("Подсказка")
+		await capture("SequelHint%d" % id)
+		press("Задание")
+		var item: String = game.campaign.sequel.NAMES[id] + " "
+		press(item + "3")
+		press("Сбросить")
+		check(game.story.afterword.boards[id] == 0, "reset only this board")
+		var keys: Array = [[2, 4, 6], [1, 6], [1, 1, 2]][id]
+		press(item + str(keys[0]))
+		await capture("Puzzle%d" % id)
+		reload_game()
+		press("Меню")
+		press(Mystery.TITLE)
+		press("Финалы · 3/3")
+		press(Mystery.END_NAMES[id])
+		press("Послесловие")
+		press("Продолжить")
+		for next in keys.slice(1):
+			press(item + str(next))
+		check(game.story.afterword.solved(id) and game.story.afterword.count() == id + 1, "solve and retain others")
+		await capture("SequelResult%d" % id)
+		press("К развязке")
+		press("К финалам")
+	await capture("ArchiveComplete")
+	press("В звёздную башню")
+	await capture("SecretTower")
+	press("Назад")
+	press("К обложке")
+	press("К меню")
+	press("Домой")
+	await capture("StoryPainting")
+	check(game.page.has_node("StoryPainting"), "painting above bed")
+	press("К меню")
+	press(Mystery.TITLE)
+	press("Финалы · 3/3")
+	press(Mystery.END_NAMES[2])
+	press("Снять картину")
+	press("К финалам")
+	press("К обложке")
+	press("Продолжить историю")
+	press("КОР")
+	press("КА")
+	press(game.campaign.NEXT[5])
+	press("К обложке")
+	press("Пройти ещё раз")
+	press("Дневник улик")
+	await capture("JournalClear")
+	check(game.story.mystery.clue_count() == 0 and game.story.afterword.count() == 3, "new journal keeps rewards")
+	press("Закрыть дневник")
+	press("К обложке")
+	press("К меню")
+	press("Домой")
+	check(not game.page.has_node("StoryPainting"), "painting removed")
+	Story.new().save(save_path)
+
 func check_campaign() -> void:
 	var s := Story.new()
 	s.staff.hire(0, s)
@@ -2234,6 +2378,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_more_stories()
 	await check_campaign()
 	await check_apartment()
 	await check_city()

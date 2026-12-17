@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Campaign = preload("res://mystery_panel.gd")
 const Home = preload("res://apartment.gd")
 const City = preload("res://city.gd")
 const Rooms = preload("res://rooms.gd")
@@ -100,6 +101,15 @@ func stage(ui, w: float, desk: float) -> void:
 	var base := desk * 0.90
 	var background: TextureRect = ui.picture(item(Home.Part.WALL, wall), Rect2(0, 0, w, desk + 1))
 	background.stretch_mode = TextureRect.STRETCH_SCALE
+	var painting: int = ui.story.afterword.painting
+	if painting >= 0:
+		var size := Vector2(width * 0.254, width * 0.17)
+		var frame := Rect2(Vector2(cx, desk * 0.29) - size / 2, size)
+		for side in [-1, 1]:
+			ui.box(ui.page, Rect2(cx + side * size.x * 0.34 - 2, 0, 4, frame.position.y), GOLD)
+		ui.box(ui.page, frame.grow(10), Color("#723819"), 7, GOLD, 6)
+		ui.box(ui.page, frame.grow(4), GOLD, 3)
+		ui.picture(Campaign.illustration(7 + painting), frame).name = "StoryPainting"
 	if visible[Home.Part.RUG] > 0:
 		ui.ornament(item(Home.Part.RUG, visible[Home.Part.RUG]), Rect2(cx - width * 0.427, desk * 0.743, width * 0.854, desk * 0.228), true)
 	var bed := width * 0.426

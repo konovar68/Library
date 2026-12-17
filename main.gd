@@ -18,6 +18,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var guide := preload("res://guide_panel.gd").new()
 var campaign := preload("res://mystery_panel.gd").new()
 var apartment := preload("res://apartment_panel.gd").new()
 var walk := preload("res://city_panel.gd").new()
@@ -267,7 +268,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if campaign.opened:
+	if guide.mode == guide.Mode.GUIDE:
+		picture(campaign.illustration(0), Rect2(0, 0, w, desk + 2))
+	elif campaign.opened:
 		campaign.stage(self, w, desk)
 	elif apartment.opened:
 		apartment.stage(self, w, desk)
@@ -362,6 +365,10 @@ func render() -> void:
 		return
 	if friends.opened:
 		friends.draw(self, center, top, bottom)
+		return
+
+	if guide.mode != guide.Mode.CLOSED:
+		guide.draw(self, center, top, bottom)
 		return
 
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
@@ -736,6 +743,7 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 		action_button(cx - 285, bottom, 570, "К меню", close_panel)
 		return
 	var y := (top + bottom) / 2 - 303
+	guide.shortcuts(self, cx, top)
 	honors.shortcut(self, cx, top)
 	campaign.shortcut(self, cx, top)
 	expansion.shortcut(self, cx, y - 47)
@@ -850,6 +858,8 @@ func restart() -> void:
 	story.track = previous.track
 	story.music = previous.music
 	story.effects = previous.effects
+	story.music_level = previous.music_level
+	story.effects_level = previous.effects_level
 
 func deselect() -> void:
 	story.selected = -1
@@ -862,6 +872,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif guide.mode != guide.Mode.CLOSED:
+			guide.back()
 		elif campaign.opened:
 			campaign.back()
 		elif apartment.opened:
