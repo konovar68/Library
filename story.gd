@@ -7,6 +7,7 @@ const Weather = preload("res://weather.gd")
 const Friends = preload("res://friends.gd")
 const Rooms = preload("res://rooms.gd")
 const Letters = preload("res://letters.gd")
+const Seasons = preload("res://seasons.gd")
 const PRICE := 3
 const DAYS := Schedule.DAYS
 enum Stage { REQUEST, THANKS, SHOP, HALL, MORNING, MEMORY, FINAL, GALLERY }
@@ -24,6 +25,9 @@ var weather := Weather.new()
 var sky: int:
 	get: return weather.forecast[day - 1]
 var week := 1
+var seasons := Seasons.new()
+var season: int:
+	get: return Seasons.current(week)
 # Неделя, с которой расписание включает Асю, Марка и Зою.
 var debut := 2
 var wave: int:
@@ -218,7 +222,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 10, "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 11, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -279,8 +283,14 @@ func restore(path: String) -> bool:
 	if data.get("version") == 9:
 		data.version = 10
 		data.letters = 0
+	if data.get("version") == 10:
+		data.version = 11
+		data.seasons = Seasons.new().snapshot()
 	if not valid(data):
 		return false
+	seasons.progress = data.seasons.progress
+	seasons.layout = data.seasons.layout
+	seasons.hanging = data.seasons.hanging
 	letters = data.letters
 	rooms.progress = data.rooms.progress
 	rooms.today = data.rooms.today
@@ -309,9 +319,11 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["order", "weather", "rooms"] and not data.get(field) is int:
+		if field not in ["order", "weather", "rooms", "seasons"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1] or data.album < 0 or data.album >= (1 << 14):
+		return false
+	if not Seasons.valid(data.get("seasons"), data.week):
 		return false
 	if data.debut < 2 or data.debut > data.week + 1:
 		return false
@@ -321,7 +333,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 10 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 11 or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if data.bookmarks < 0 or data.bookmarks > BOOKMARKS or data.hiding_place not in [-1, 0, 1, 2]:
 		return false

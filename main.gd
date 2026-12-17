@@ -11,6 +11,9 @@ const Weather = Story.Weather
 const WeatherEffect = preload("res://weather_effect.gd")
 const View = Weather.View
 const Ginger = preload("res://ginger.gd")
+const Seasons = Story.Seasons
+const SeasonEffect = preload("res://season_effect.gd")
+var exhibition := preload("res://season_panel.gd").new()
 const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
@@ -100,7 +103,8 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		var before := story.snapshot()
 		action.call()
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
-		sound.update(story, before.letters != story.letters or page_turned or before.effects != story.effects or before.rooms.progress != story.rooms.progress)
+		var decorated: bool = before.seasons != story.seasons.snapshot() or before.rooms.progress != story.rooms.progress
+		sound.update(story, decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
 		if before != story.snapshot():
 			persist()
 		render()
@@ -171,7 +175,7 @@ func reaction(portrait: int) -> AtlasTexture:
 	texture.filter_clip = true
 	return texture
 
-func picture(texture: Texture2D, rect: Rect2) -> void:
+func picture(texture: Texture2D, rect: Rect2) -> TextureRect:
 	var image := TextureRect.new()
 	image.texture = texture
 	if texture is AtlasTexture or texture == preload("res://assets/sonya.png"):
@@ -182,6 +186,7 @@ func picture(texture: Texture2D, rect: Rect2) -> void:
 	image.size = rect.size
 	image.mouse_filter = MOUSE_FILTER_IGNORE
 	page.add_child(image)
+	return image
 
 func render() -> void:
 	if page:
@@ -221,12 +226,17 @@ func render() -> void:
 	elif settings and (story.week > 1 or story.day > 1):
 		scene = 3 + story.item_index(1) % 2
 	var window := story.weather.view != View.CLOSED
-	var panorama := story.weather.view == View.WINDOW or (not settings and not arrival.is_stopped())
-	sound.listen(story.sky if story.effects and (panorama or window) else -1)
+	var pause := not settings and not arrival.is_stopped()
+	var panorama := story.weather.view == View.WINDOW
+	var seasonal := exhibition.opened or pause
+	var season := exhibition.index if exhibition.opened else story.season
+	sound.listen(story.sky if story.effects and window else -1)
 	var art := illustration(scene)
 	var inside := expansion.opened and expansion.index >= 0
 	var letter_open := mail.opened and mail.index >= 0
-	if letter_open:
+	if seasonal:
+		art = Seasons.art(season)
+	elif letter_open:
 		art = mail.illustration(self)
 	elif inside:
 		art = Story.Rooms.interior(expansion.index)
@@ -239,19 +249,27 @@ func render() -> void:
 	var cat_scene := hideout or (not settings and (story.hiding_place >= 0 or found >= 0))
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
-	var hall := not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
+	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
 	if hall:
 		var drawn := art.get_size() * maxf(w / art.get_width(), desk / art.get_height())
 		# В зале с торшером Рыжик спит справа. Оставляем ему место у столика.
 		var anchor := 0.63 if scene == 3 else 0.5
 		var frame := Rect2((w - drawn.x) * anchor, desk - drawn.y, drawn.x, drawn.y)
-		picture(art, frame)
+		var interior := picture(art, frame)
+		interior.material = Seasons.window_material(story.season, scene == 3)
 		var count := Story.DAYS if story.week > 1 else (story.day if story.decor >= 0 else story.day - 1)
 		if count == Story.DAYS:
 			HallFloor.lay(self, Catalog.DECOR[story.item_index(7)].image, art, frame, scene == 3)
 		draw_room(w, desk, count)
 	else:
 		picture(art, Rect2(0, 0, w, desk + 26))
+	if seasonal:
+		var frame := Rect2(0, 0, w, desk)
+		if season < 2:
+			page.add_child(SeasonEffect.new(season, frame))
+		else:
+			var kind := Weather.Condition.LEAVES if season == 2 else Weather.Condition.SNOW
+			page.add_child(WeatherEffect.new(kind, Rect2(w * 0.28, 0, w * 0.42, desk * 0.64)))
 	if panorama:
 		# Область стекла с учётом обрезки иллюстрации по высоте или ширине.
 		var frame := Vector2(w, desk + 26)
@@ -271,6 +289,9 @@ func render() -> void:
 	if window:
 		draw_window(center, top, bottom, shelf, card_h)
 		return
+	if exhibition.opened:
+		exhibition.draw(self, center, top, bottom)
+		return
 	if mail.opened:
 		mail.draw(self, center, top, bottom)
 		return
@@ -284,9 +305,12 @@ func render() -> void:
 	# Верхние счётчики оставляют центр свободным для выреза камеры.
 	if not album_open and not cat_scene and (story.stage != Stage.FINAL or settings):
 		var display_day := 2 if story.stage in [Stage.MORNING, Stage.MEMORY] else story.day
-		if story.week > 1:
-			box(page, Rect2(20, 93, 187, 48), VIOLET, 21, HONEY)
-			caption(page, Rect2(20, 102, 187, 35), "Неделя %d" % story.week, 21, PAPER, true)
+		var calendar := Rect2(20, 93, 187, 51)
+		box(page, calendar, Seasons.COLORS[story.season], 21, HONEY)
+		var subtitle := "%s · нед. %d ›" % [Seasons.NAMES[story.season], story.week]
+		caption(page, Rect2(20, 103, 187, 37), subtitle, 20 if story.week < 100 else 17, PAPER, true)
+		if not settings and not confirming_reset and not pause:
+			touch(page, Rect2(18, 40, 191, 105), "Календарь", exhibition.show.bind(story.season))
 		box(page, Rect2(20, 42, 187, 66), INK, 33, HONEY, 5)
 		caption(page, Rect2(20, 42, 187, 70), "День %d/7" % display_day, 29, PAPER, true)
 		box(page, Rect2(w - 148, 42, 122, 66), INK, 33, HONEY, 5)
@@ -294,7 +318,7 @@ func render() -> void:
 		caption(page, Rect2(w - 88, 42, 48, 66), str(story.stars), 33, PAPER, true)
 
 	if not settings:
-		var menu_top := 148.0 if story.week > 1 else 128.0
+		var menu_top := 156.0
 		if cat_scene:
 			menu_top = 44.0
 		elif story.stage == Stage.FINAL:
@@ -323,7 +347,7 @@ func render() -> void:
 
 	var friend_id := Friends.PORTRAITS.find(story.reader.portrait)
 	if friend_id >= 0:
-		friends.badge(self, friend_id, 252 if story.week > 1 else 232)
+		friends.badge(self, friend_id, 255)
 	if story.stage == Stage.REQUEST and story.week > 1:
 		mail.badge(self, w)
 	var reading := story.selected >= 0
@@ -399,8 +423,8 @@ func finish_visit() -> void:
 func draw_pause(cx: float, top: float, bottom: float) -> void:
 	var cy := (top + bottom) / 2
 	box(page, Rect2(cx - 329, top, 658, bottom - top - 40), PAPER, 32, HONEY, 8)
-	caption(page, Rect2(cx - 290, cy - 216, 580, 76), "Минута тишины", 38, TEAL, true)
-	caption(page, Rect2(cx - 273, cy - 126, 546, 156), Weather.NOTES[story.sky], 29, INK)
+	caption(page, Rect2(cx - 290, cy - 216, 580, 76), Seasons.EVENTS[story.season], 36, TEAL, true)
+	caption(page, Rect2(cx - 273, cy - 126, 546, 156), Seasons.PAUSES[story.season], 29, INK)
 	caption(page, Rect2(cx - 280, cy + 61, 560, 66), "Выдано книг за смену · %d из 3" % story.issued, 27, INK, true)
 	box(page, Rect2(cx - 199, cy + 169, 398, 12), Color("#e6cca2"), 6)
 	var bar := box(page, Rect2(cx - 199, cy + 169, 398, 12), TEAL, 6)
@@ -408,9 +432,10 @@ func draw_pause(cx: float, top: float, bottom: float) -> void:
 	bar.create_tween().tween_property(bar, "scale:x", 1.0, arrival.time_left)
 	action_button(cx - 290, bottom, 580, "Пропустить паузу", arrival.stop, true)
 
-func draw_book(book: Dictionary, pos: Vector2, chosen: bool, on_pick: Callable) -> void:
+func draw_book(book: Dictionary, pos: Vector2, chosen: bool, on_pick: Callable, factor := 1.0) -> void:
 	var rect := Rect2(pos, Vector2(200, 278))
 	var base := box(page, rect, Color("#422523"), 10, Color.TRANSPARENT, 8)
+	base.scale = Vector2.ONE * factor
 	if chosen:
 		box(base, Rect2(-7, -7, 214, 295), HONEY, 14)
 	box(base, Rect2(2, 8, 198, 278), Color("#f1cf94"), 8, INK)
@@ -603,6 +628,14 @@ func draw_room(w: float, desk: float, count: int) -> void:
 			box(page, Rect2(hook.x - 1, 0, 2, hook.y), Color("#e0ae61"))
 		rect.size.y = height
 		ornament(art, rect)
+	if story.seasons.hanging >= 0:
+		# Второй подвес справа от лампы, между гирляндой и настенной покупкой.
+		var side := minf(116, width * 0.155)
+		var center := Vector2(w / 2 + width * 0.205, maxf(214 + side / 2, base * 0.44))
+		var rect := Rect2(center - Vector2.ONE * side / 2, Vector2.ONE * side)
+		box(page, Rect2(center.x - 1, 0, 2, rect.position.y + side * 0.12), Color("#e0ae61"))
+		ornament(Seasons.art(story.seasons.hanging, true), rect)
+		page.get_child(-1).name = "SeasonCharm"
 	if story.framed >= 0:
 		var side := minf(131, base * 0.26)
 		var center := Vector2(w / 2 - width * 0.195, base * 0.72)
@@ -645,7 +678,15 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 	action_button(cx - 285, y + 169, 570, "Мелодия · " + sound.TITLES[story.track], change_track, true)
 	action_button(cx - 300, y + 277, 342, "Читальный зал", show_collection)
 	action_button(cx + 58, y + 277, 242, "Друзья", friends.show_list)
-	action_button(cx - 285, y + 385, 570, "Тайник Рыжика · %d/7" % story.bookmarks, open_hideout)
+	var stash := Rect2(cx - 300, y + 385, 341, 96)
+	var stash_title := "Тайник Рыжика · %d/7" % story.bookmarks
+	box(page, stash, TEAL, 46, HONEY, 7)
+	caption(page, stash, stash_title, 25, PAPER, true)
+	touch(page, stash, stash_title, open_hideout)
+	var fair := Rect2(cx + 57, y + 385, 243, 96)
+	box(page, fair, Seasons.COLORS[story.season], 46, HONEY, 7)
+	caption(page, fair, "Выставки", 27, PAPER, true)
+	touch(page, fair, "Выставки", exhibition.show.bind(story.season))
 	var album := "Альбом гостей · %d/7" % story.portrait_count()
 	var guests := Rect2(cx - 300, y + 493, 341, 96)
 	box(page, guests, TEAL, 46, HONEY, 7)
@@ -739,7 +780,9 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if mail.opened:
+		if exhibition.opened:
+			exhibition.back()
+		elif mail.opened:
 			mail.back()
 		elif expansion.opened:
 			expansion.back()
@@ -866,7 +909,7 @@ func draw_weather_badge(w: float) -> void:
 	var badge := Rect2(w - 221, y, 195, 79)
 	box(page, badge, VIOLET if not story.weather.helped else TEAL, 38, HONEY, 4)
 	page.add_child(WeatherEffect.new(story.sky, Rect2(w - 211, y + 13, 54, 54), true))
-	caption(page, Rect2(w - 160, y + 3, 119, 36), Weather.NAMES[story.sky], 21, PAPER, true)
+	caption(page, Rect2(w - 160, y + 3, 119, 36), Weather.GUESTS[story.sky], 20, PAPER, true)
 	caption(page, Rect2(w - 160, y + 36, 119, 35), "К окну", 23, HONEY, true)
 	touch(page, badge.grow(8), "К окну", open_window)
 
@@ -885,8 +928,8 @@ func draw_window(cx: float, top: float, bottom: float, shelf: float, card_h: flo
 		return
 	var cy := (top + bottom) / 2 - 20
 	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
-	box(page, Rect2(cx - 230, top - 36, 460, 72), VIOLET, 34, HONEY, 4)
-	caption(page, Rect2(cx - 230, top - 36, 460, 72), "У окна  ·  " + Weather.NAMES[sky], 32, PAPER, true)
+	box(page, Rect2(cx - 268, top - 36, 536, 72), VIOLET, 34, HONEY, 4)
+	caption(page, Rect2(cx - 268, top - 36, 536, 72), "Окно чудес  ·  " + Weather.NAMES[sky], 30, PAPER, true)
 	caption(page, Rect2(cx - 300, cy - 266, 600, 125), Weather.NOTES[sky], 28, INK)
 	var heading := "Подберите книгу, чтобы открыть портрет"
 	if weather.portraits == 7:

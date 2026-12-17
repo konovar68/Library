@@ -7,6 +7,7 @@ const Night = Story.Night
 const Rooms = Story.Rooms
 const Friends = Story.Friends
 const Letters = Story.Letters
+const Seasons = Story.Seasons
 const Town = Night.Town
 const Weather = Story.Weather
 const WeatherEffect = preload("res://weather_effect.gd")
@@ -35,7 +36,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.expansion.opened or game.mail.opened:
+	if game.expansion.opened or game.mail.opened or game.exhibition.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -421,7 +422,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 10
+	old.version = 11
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -934,6 +935,121 @@ func check_mail() -> void:
 	check_reset()
 	fresh.save(save_path)
 
+func check_seasons() -> void:
+	var fresh := Story.new()
+	for i in 12:
+		check(Seasons.current(i + 1) == i % 4, "seasonal calendar")
+	for id in 4:
+		for stage in Seasons.PUZZLES[id]:
+			var seen := []
+			for book in stage[2]:
+				check(Catalog.BOOKS.has(book) and book not in seen, "distinct exhibition books")
+				seen.append(book)
+		for order in Seasons.ORDERS.size():
+			var state := Seasons.new()
+			state.layout[id] = order
+			check(state.solve(id, 4) == (order == 0), "only one correct arrangement")
+	var broken := fresh.snapshot()
+	broken.seasons.progress[1] = 1
+	check(not fresh.valid(broken), "early summer")
+	broken = fresh.snapshot()
+	broken.seasons.hanging = 0
+	check(not fresh.valid(broken), "unearned wreath")
+	broken = fresh.snapshot()
+	broken.seasons.layout[0] = 6
+	check(not fresh.valid(broken), "unknown arrangement")
+	fresh.seasons.swap_books(2, 0, 1, 1)
+	fresh.seasons.toggle(2)
+	check(fresh.seasons.snapshot() == Seasons.new().snapshot(), "future seasons locked")
+	fresh.choose(1)
+	fresh.save(save_path)
+	launch()
+	press("Календарь")
+	press("Зима")
+	await capture("LockedWinter")
+	press("В игру")
+	check(game.story.selected == 1, "calendar preserves choice")
+	for id in 4:
+		check(game.story.season == id, "season follows story")
+		press("Меню")
+		await capture("SeasonMenu%d" % id)
+		press("Выставки")
+		for step in Seasons.ROUNDS:
+			var state = game.story.seasons
+			check(state.progress[id] == step and state.layout[id] != 0, "new puzzle")
+			await capture("Season%d_%d" % [id, step])
+			press("Проверить")
+			check(state.progress[id] == step and not game.exhibition.feedback.is_empty(), "wrong order gives hint")
+			press(Catalog.BOOKS[state.book(id, 0)].title)
+			check(game.exhibition.selected == 0, "select book")
+			game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			check(game.exhibition.selected == -1 and game.exhibition.opened, "cancel swap")
+			for slot in 2:
+				var pos: int = Seasons.ORDERS[state.layout[id]].find(slot)
+				if pos == slot:
+					continue
+				press(Catalog.BOOKS[state.book(id, slot)].title)
+				press(Catalog.BOOKS[state.book(id, pos)].title)
+			check(state.layout[id] == 0, "arranged books")
+			if not id and not step:
+				reload_game()
+				press("Календарь")
+				state = game.story.seasons
+				check(state.layout[id] == 0, "arrangement persisted")
+			press("Проверить")
+			check(state.progress[id] == step + 1, "shelf finished")
+		await capture("Charm%d" % id)
+		check(game.story.seasons.hanging == id and not game.story.seasons.solve(id, 4), "one charm per exhibition")
+		press("Снять украшение")
+		check(game.story.seasons.hanging == -1, "remove charm")
+		press("Повесить в зале")
+		game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		if game.settings:
+			press("Продолжить")
+		reload_game()
+		var s = game.story
+		check(s.seasons.hanging == id and s.savings == id * 14, "ornament saved, stars separate")
+		s.selected = -1
+		for day in 7:
+			finish_day(s)
+			if day < 6:
+				s.advance()
+				if s.stage == Stage.MORNING:
+					s.advance()
+		s.choices = 127 if id % 2 else 0
+		s.decor = id % 2
+		game.render()
+		await capture("SeasonHall%d" % id)
+		var ornament = game.page.get_node("SeasonCharm")
+		for button in game.page.find_children("*", "Button", true, false):
+			check(not button.get_global_rect().intersects(ornament.get_global_rect()), "seasonal charm clear of controls")
+		s.advance()
+		s.next_week()
+		s.save(save_path)
+		reload_game()
+	check(game.story.season == 0 and game.story.seasons.hanging == 3, "new year retains decorations")
+	press("Календарь")
+	press("Осень")
+	press("Повесить в зале")
+	press("В игру")
+	reload_game()
+	check(game.story.seasons.hanging == 2, "previous seasons available")
+	var old: Dictionary = game.story.snapshot()
+	old.version = 10
+	old.erase("seasons")
+	old.letters = 1
+	old.selected = 2
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.week == 5 and game.story.letters == 1 and game.story.selected == 2, "0.11.0 letters and choice")
+	check(game.story.seasons.snapshot() == Seasons.new().snapshot(), "fresh shelves on migration")
+	press("Календарь")
+	press("Зима")
+	check(game.exhibition.index == 3 and game.story.seasons.progress[3] == 0, "catch up on missed events")
+	Story.new().save(save_path)
+
 func run() -> void:
 	shots += "%dx%d/" % [root.size.x, root.size.y]
 	if DisplayServer.get_name() != "headless":
@@ -947,6 +1063,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_seasons()
 	await check_mail()
 	launch()
 	await check_expansion()
