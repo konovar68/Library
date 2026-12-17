@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Story = preload("res://story.gd")
+const City = Story.City
 const Awards = Story.Achievements
 const Catalog = preload("res://catalog.gd")
 const Stage = Story.Stage
@@ -41,7 +42,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
+	if game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -427,7 +428,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 17
+	old.version = 18
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1589,6 +1590,106 @@ func next_day(s) -> void:
 	if s.stage == Stage.FINAL:
 		s.next_week()
 
+func check_city() -> void:
+	var s := Story.new()
+	s.staff.hire(0, s)
+	s.staff.assign(0, 0, s)
+	s.choose(1)
+	var old := s.snapshot()
+	old.version = 17
+	old.erase("city")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "shift", old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot(), "upgrade from 0.18.0")
+	for invalid in [null, 1, [1, 2, 0], PackedInt32Array([0, 0]), PackedInt32Array([-1, 0, 0]), PackedInt32Array([0, 0, 7])]:
+		var broken := s.snapshot()
+		broken.city = invalid
+		check(not s.valid(broken), "invalid city progress")
+	check(not s.city.search(-1, 0) and not s.city.search(3, 0) and not s.city.search(0, -1), "bounds on trail")
+	press("Меню")
+	await capture("CityMenu")
+	press("В город")
+	await capture("CityMap")
+	press("Редкие книги · 0/9")
+	await capture("CityEmpty")
+	press("Парк у реки · поиск 2")
+	await capture("City3Step0")
+	press("Скрипка")
+	check(game.walk.hint and game.story.city.progress[1] == 0, "cannot skip first step")
+	await capture("City3Hint0")
+	press("Конверт")
+	check(game.sound.purr.playing, "purr on trail")
+	check(game.story.city.progress[1] == 1, "start from locked shelf")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await capture("CityResume")
+	reload_game()
+	press("Меню")
+	press("В город")
+	for place in [0, 2, 1]:
+		press(City.PLACES[place])
+		for offset in 3:
+			var id: int = place * 3 + offset
+			var entry: Array = City.BOOKS[id]
+			var city: City = game.story.city
+			check(city.current(place) == id and not city.owns(id), "next book")
+			for step in 2:
+				if city.progress[place] % 2 != step:
+					continue
+				var target := city.answer(place)
+				check(entry[4].count(target) == 1 and entry[1] != id, "reachable item")
+				await capture("City%dStep%d" % [id, step])
+				var before: Dictionary = game.story.snapshot()
+				for wrong in entry[4]:
+					if wrong != id and wrong != entry[1]:
+						press(City.ITEMS[wrong])
+						check(game.walk.hint and before == game.story.snapshot(), "wrong item gives free hint")
+				await capture("City%dHint%d" % [id, step])
+				press(City.ITEMS[target])
+				check(not game.walk.hint, "clear hint")
+				if step == 0:
+					check(not city.owns(id), "one more step")
+					if id == 0:
+						reload_game()
+						press("Меню")
+						press("В город")
+						press(City.PLACES[place])
+						city = game.story.city
+			check(city.owns(id) and game.walk.book == id, "rare book")
+			check(game.sound.bell.playing, "bell on discovery")
+			await capture("RareBook%d" % id)
+			if offset < 2:
+				press("Искать ещё")
+			else:
+				check(not city.search(place, id), "no duplicate after completion")
+				press("На полку")
+				await capture("CityShelf%d" % place)
+				press("К городу")
+		await capture("CityProgress%d" % place)
+	check(game.story.city.count() == 9, "complete collection")
+	reload_game()
+	press("Меню")
+	press("В город")
+	press("Книжная лавка")
+	press("Последняя история")
+	await capture("CityFinal")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	press("К городу")
+	press("Редкие книги · 9/9")
+	for id in 9:
+		press(City.BOOKS[id][0])
+		check(game.walk.book == id and game.walk.from_shelf, "reopen book")
+		press("На полку")
+	press("К городу")
+	press("К меню")
+	press("Продолжить")
+	s.city.progress.fill(6)
+	check(game.story.snapshot() == s.snapshot(), "open reader, staff and wallet unchanged")
+	game.restart()
+	check_reset()
+	Story.new().save(save_path)
+
 func check_staff() -> void:
 	var s := Story.new()
 	var old := s.snapshot()
@@ -1879,6 +1980,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_city()
 	await check_staff()
 	await check_honors()
 	await check_workshop()
