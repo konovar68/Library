@@ -34,12 +34,30 @@ func routes() -> void:
 		check(not h.accept(invalid),"invalid code")
 	check(K.decode(K.encode(s)).snapshot()==s.snapshot(),"all notes and endings")
 
+func check_illustrations() -> void:
+	var art = game.Breeze
+	for id in [0, 4, 6]:
+		check(art.tile("scenes", id).get_width() >= 720, "large scene " + str(id))
+	check(art.tile("souls", 0).get_width() >= 720, "large campaign book")
+	var welcome = preload("res://assets/welcome.png")
+	check(welcome.get_width() >= 720 and welcome.get_height() >= 1280, "portrait title")
+	var region := Rect2(0, 0, 720, 1280)
+	var options = game.story.world
+	var saved := int(options.battery)
+	options.battery = 0
+	check(game.picture(welcome, region).material != null, "detailed art")
+	options.battery = 1
+	check(game.picture(welcome, region).material == null, "battery saver skips shader")
+	options.battery = saved
+	game.render()
+
 func run() -> void:
 	shots+="%dx%d/" % [root.size.x,root.size.y]
 	if DisplayServer.get_name()!="headless": DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(shots))
 	routes()
 	Story.new().save(save_path)
 	launch()
+	check_illustrations()
 	var s:Story=game.story
 	var h:=s.hearth
 	await snap("Counter70")

@@ -25,7 +25,8 @@ window.Library = (() => {
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(2, window.devicePixelRatio || 1, 960 / rect.width);
+    // Render at physical pixel density, capped at about 3 MP for mobile GPUs.
+    const scale = Math.min(window.devicePixelRatio || 1, 1440 / rect.width, 2560 / rect.height);
     const w = Math.round(rect.width * scale), h = Math.round(rect.height * scale);
     if (w && h && (canvas.width !== w || canvas.height !== h)) {
       canvas.width = w;
@@ -105,6 +106,8 @@ window.Library = (() => {
       window.addEventListener('focus', () => block('blur', false));
       resize();
       new ResizeObserver(resize).observe(canvas);
+      // The pixel density can change independently of the CSS dimensions.
+      window.addEventListener('resize', resize);
       try {
         sdk = await YaGames.init();
         sdk.on('game_api_pause', () => block('sdk', true));

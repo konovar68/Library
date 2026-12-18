@@ -2,6 +2,7 @@ extends Control
 
 const Motion = preload("res://living_scene.gd")
 var illumination: Control
+var detail_material := ShaderMaterial.new()
 var profiles := preload("res://profiles.gd").new()
 const Wander=preload("res://stage60.gd")
 const Breeze=preload("res://breeze.gd")
@@ -68,6 +69,7 @@ var arrival := Timer.new()
 var browser
 
 func _ready() -> void:
+	detail_material.shader = preload("res://detail.gdshader")
 	if OS.has_feature("web"):
 		browser = preload("res://browser.gd").new()
 		browser.attach(self)
@@ -219,8 +221,11 @@ func reaction(portrait: int) -> AtlasTexture:
 func picture(texture: Texture2D, rect: Rect2) -> TextureRect:
 	var image := TextureRect.new()
 	image.texture = texture
-	if texture is AtlasTexture or texture == preload("res://assets/sonya.png"):
+	var large := rect.size.x >= 580 and rect.size.y >= 300
+	if large or texture is AtlasTexture or texture == preload("res://assets/sonya.png"):
 		image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if large and story.world.quality and not story.world.battery:
+		image.material = detail_material
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	image.position = rect.position

@@ -51,7 +51,8 @@ def launch(pw):
 def check(browser, url, mobile):
     w, h = (360, 640) if mobile else (1280, 720)
     page = browser.new_page(viewport={'width': w, 'height': h},
-                            has_touch=mobile, is_mobile=mobile)
+                            has_touch=mobile, is_mobile=mobile,
+                            device_scale_factor=3 if mobile else 1)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
@@ -72,6 +73,8 @@ def check(browser, url, mobile):
     try:
         page.goto(url)
         open_game()
+        if mobile:
+            assert page.evaluate('[canvas.width, canvas.height]') == [1080, 1920]
         tap(66, 196)
         page.wait_for_function('calls.at(-1) === "stop"')
         tap(360, 1180)
@@ -93,12 +96,14 @@ def check(browser, url, mobile):
         assert page.evaluate(book)
         assert page.locator('#topic').text_content() == 'Просьба читателя'
         if mobile:
-            for width, height in [(844, 390), (390, 844)]:
+            for width, height in [(844, 390), (390, 844), (600, 1100)]:
                 page.set_viewport_size({'width': width, 'height': height})
                 page.wait_for_function("""() => {
                     const canvas = document.querySelector('canvas');
                     const r = canvas.getBoundingClientRect();
-                    return Math.abs(canvas.width - r.width) < 1 &&
+                    const ratio = Math.min(devicePixelRatio, 1440 / r.width, 2560 / r.height);
+                    return Math.abs(canvas.width - r.width * ratio) < 1 &&
+                        Math.abs(canvas.height - r.height * ratio) < 1 &&
                         Math.abs(r.x * 2 + r.width - innerWidth) < 1 &&
                         Math.abs(r.y * 2 + r.height - innerHeight) < 1;
                 }""")

@@ -86,10 +86,12 @@ func card(ui,y:float,i:int,label:String,img:int,fn:Callable) -> void:
 
 func title(ui,cx:float,h:float) -> void:
 	var d=ui.story.world
-	ui.picture(tile(7),Rect2(0,0,ui.size.x,h))
+	ui.picture(preload("res://assets/welcome.png"),Rect2(0,0,ui.size.x,h))
 	if d.quality and ui.story.legacy.options[1]: ui.page.add_child(Motion.new(Motion.Kind.CURTAINS,Rect2(0,0,ui.size.x,h)))
 	ui.box(ui.page,Rect2(cx-310,107,620,194),COCOA,46,GOLD,9)
-	ui.caption(ui.page,Rect2(cx-285,127,570,47),"✦   БИБЛИОТЕКА   ✦",23,GOLD,true)
+	ui.caption(ui.page,Rect2(cx-285,127,570,47),"БИБЛИОТЕКА",23,GOLD,true)
+	for side in [-1, 1]:
+		ui.star(Vector2(cx + side * 133, 150), 11)
 	ui.caption(ui.page,Rect2(cx-296,172,592,109),d.library if d.library else "Между полок",48 if d.library.length()<15 else 34,ui.PAPER,true)
 	var y:=h-406
 	ui.box(ui.page,Rect2(cx-320,y,640,327),COCOA,36,GOLD,10)

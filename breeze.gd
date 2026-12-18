@@ -12,7 +12,15 @@ var t:=0.0
 var sprites:Texture2D
 var plants:Texture2D
 
+# Larger versions of the desk, greenhouse, bedroom and the locked book.
+const DAYLIGHT := preload("res://assets/daylight.png")
+const SCENES := {0: Vector2(0,0), 6: Vector2(1,0), 4: Vector2(0,1)}
+
 static func tile(sheet:String,n:int) -> AtlasTexture:
+	if sheet == "scenes" and SCENES.has(n):
+		return Rooms.tile(DAYLIGHT, SCENES[n], Vector2(2,2))
+	if sheet == "souls" and n == 0:
+		return Rooms.tile(DAYLIGHT, Vector2.ONE, Vector2(2,2))
 	return Rooms.tile(load("res://assets/"+sheet+"70.png"),Vector2(n%4,n/4),Vector2(4,4))
 
 static func person(ui,at:Vector2,h:float) -> void:
