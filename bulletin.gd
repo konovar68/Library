@@ -30,6 +30,7 @@ func select(i: int) -> void:
 	note = ""
 	branch = -1
 	loft.selected = 0
+	loft.editing=false
 
 func enter(id: int, s) -> void:
 	section = id
@@ -38,7 +39,9 @@ func enter(id: int, s) -> void:
 		select(s.season)
 
 func back() -> void:
-	if section == Page.INDEX:
+	if section==Page.FLOOR and loft.editing:
+		loft.editing=false
+	elif section == Page.INDEX:
 		opened = false
 	elif branch >= 0:
 		branch = -1

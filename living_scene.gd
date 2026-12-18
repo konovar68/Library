@@ -2,7 +2,7 @@ extends Control
 
 # Координаты движения заданы в логических пикселях. Время общее между
 # перерисовками страницы, поэтому касания не возвращают кота в начало пути.
-enum Kind { LIGHT, CURTAINS, WALK, READER, CANDLE, BALL }
+enum Kind { LIGHT, CURTAINS, WALK, READER, CANDLE, BALL, FLOWER, GARDEN, PAGE }
 const FUR := Color("#df762b")
 const DARK := Color("#46251e")
 const CREAM := Color("#fff1cc")
@@ -20,16 +20,26 @@ func _init(type: int, rect: Rect2, id := 0, previous := 0.0) -> void:
 	light = previous
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
-	if kind != Kind.BALL: t = Time.get_ticks_msec() / 1000.0
+	if kind==Kind.PAGE: z_index=4
+	if kind not in [Kind.PAGE,Kind.BALL]: t = Time.get_ticks_msec() / 1000.0
 
 func _process(delta: float) -> void:
 	t += delta
 	light = move_toward(light,variant,delta*1.35)
 	queue_redraw()
 	if kind == Kind.BALL and t > 2.4: set_process(false)
+	if kind==Kind.PAGE and t>=0.26: queue_free()
 
 func _draw() -> void:
 	match kind:
+		Kind.PAGE:
+			var k:=clampf(t/0.26,0,1)
+			if k<=0.001 or k>=0.999: return
+			var x:=size.x*(1-k)
+			var a:=sin(k*PI)
+			draw_colored_polygon(PackedVector2Array([Vector2(x,0),Vector2(x+120*a,0),Vector2(x+74*a,size.y),Vector2(x-60*a,size.y)]),Color(1.0,0.91,0.68,a*0.79))
+		Kind.FLOWER: plant(size*Vector2(0.5,0.93),variant%6,variant/6,1.0)
+		Kind.GARDEN: insects()
 		Kind.LIGHT:
 			var wash := Color("#ffc36f").lerp(Color("#fff2dd"),minf(1,light)).lerp(Color("#593471"),maxf(0,light-1))
 			wash.a = 0.09 - 0.07*minf(1,light) + 0.17*maxf(0,light-1)
@@ -63,7 +73,15 @@ func _draw() -> void:
 			var pos := Vector2(size.x*(0.1+0.73*x),size.y-57-absf(sin(PI*x*3))*size.y*0.37*(1-x))
 			draw_set_transform(pos,t*6,Vector2.ONE)
 			draw_circle(Vector2.ZERO,29,DARK)
-			draw_circle(Vector2.ZERO,26,Color("#c84244"))
+			draw_circle(Vector2.ZERO,26,[Color("#c84244"),Color("#978789"),BRASS][variant])
+			if variant==1:
+				draw_circle(Vector2(18,-23),10,CREAM)
+				draw_circle(Vector2(12,-5),4,DARK)
+				draw_arc(Vector2(-28,12),11,0,PI,12,CREAM,3,true)
+				return
+			if variant==2:
+				for i in 4: draw_line(Vector2(-8,i*7),Vector2(-78,i*5),BRASS,4,true)
+				return
 			for i in 4:
 				draw_arc(Vector2(0,29+i*6),44,4.21,5.21,18,Color("#ffac82"),3,true)
 
@@ -103,8 +121,8 @@ func walk() -> void:
 		draw_circle(Vector2(j*11+4,-3),4,DARK)
 		draw_circle(Vector2(j*6+5,9),9,CREAM)
 	draw_circle(Vector2(5,5),4,DARK)
-	draw_line(Vector2(-18,26),Vector2(17,26),Color("#20695b"),8,true)
-	draw_circle(Vector2(8,31),5,BRASS)
+	draw_line(Vector2(-18,26),Vector2(17,26),[Color("#20695b"),Color("#ffb427"),Color("#7dbdf6"),Color("#bb73f9")][variant%4],8,true)
+	draw_circle(Vector2(8,31),9 if variant>=4 else 5,BRASS)
 
 func reader() -> void:
 	# Маленькие портреты пассажиров библиобуса.
@@ -132,3 +150,36 @@ func reader() -> void:
 	for k in 5:
 		draw_circle(pos+Vector2(18*k-36,-39+5*sin(k+variant)),15,hair)
 	draw_circle(Vector2(0,62),6,BRASS)
+
+func plant(base:Vector2,id:int,phase:int,k:float) -> void:
+	var petal:Color=[Color("#e24b39"),Color("#bd8fe9"),Color("#7052cc"),Color.WHITE,Color("#8fdaff"),BRASS][id]
+	draw_set_transform(base,0,Vector2.ONE*k)
+	draw_line(Vector2(-36,0),Vector2(36,0),DARK,10,true)
+	if phase==0:
+		draw_circle(Vector2(0,-8),9,BRASS)
+		return
+	var peak:=Vector2(8*sin(t+id),-phase*48)
+	draw_line(Vector2.ZERO,peak,Color("#347441"),8,true)
+	for j in [-1,1]:
+		var root:=peak*0.43
+		draw_colored_polygon(PackedVector2Array([root,root+Vector2(j*35,-4),root+Vector2(49*j,-30),root+Vector2(18*j,-24)]),Color("#68a445"))
+	if phase==3:
+		for i in 7:
+			draw_circle(peak+Vector2.RIGHT.rotated(i*TAU/7)*27,18,petal)
+		draw_circle(peak,18,Color("#e59825"))
+
+func insects() -> void:
+	for i in 7:
+		var pos:=Vector2(fposmod(i*0.273+t*0.05,1)*size.x,size.y*(0.39+0.27*sin(t*0.84+i*2.7)))
+		var flap:=absf(sin(t*11+i))
+		if i<3:
+			for side in [-1,1]: draw_circle(pos+Vector2(11*side*flap,-5),10,Color("#ffac66"))
+			draw_circle(pos,5,DARK)
+		elif i<6:
+			draw_circle(pos,10,BRASS)
+			draw_line(pos+Vector2(0,-9),pos+Vector2(0,9),DARK,5)
+			draw_circle(pos+Vector2(0,-10*flap),6,Color.WHITE)
+		else:
+			draw_circle(pos,14,Color("#244963"))
+			draw_line(pos,pos+Vector2(-30,-32*flap),Color("#397690"),10,true)
+			draw_line(pos+Vector2(11,0),pos+Vector2(21,3),BRASS,6,true)

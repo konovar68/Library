@@ -1,0 +1,235 @@
+extends "res://tests/check.gd"
+const Panel40 = preload("res://atlas_panel.gd")
+const Text = Panel40.Text
+const Books = Panel40.Library
+const P = Panel40.Page
+
+func snap(id:String) -> void:
+	if DisplayServer.get_name()!="headless": await create_timer(0.31).timeout
+	await capture("Atlas"+id)
+
+func rules() -> void:
+	var routes := [0,0,0]
+	for mask in 1024:
+		var w := Story.World.new()
+		for j in 10:
+			w.riddle=2
+			w.resolve((mask>>j)&1)
+		routes[w.ending()]+=1
+		check(w.choices==mask and w.endings==1<<w.ending(),"route "+str(mask))
+		w.replay()
+		check(w.chapter==0 and w.choices==0 and w.endings!=0,"replay keeps reward")
+	check(routes==[176,672,176],"all finale paths")
+	var s:=Story.new()
+	var id:int=s.reader.portrait
+	for j in 3:
+		s.world.lend(s.reader,false)
+		s.world.lend(s.reader,true)
+		var before:=s.world.tokens
+		s.world.take_back(id)
+		s.world.take_back(id)
+		check(s.world.tokens==before+int(j==1)*2 and s.world.mistakes & (1<<id)!=0,"one gift and remembered advice")
+	s.world.solve_place(3)
+	s.world.buy(3)
+	var bag:=s.world.snapshot()
+	s.world.buy(3)
+	check(s.world.snapshot()==bag,"no duplicate purchase")
+	for i in 6:
+		s.world.tend(i,0)
+		s.world.tend(i,0)
+		s.world.tend(i,0)
+	check(s.world.watered==15 and s.world.basket==0,"rare seeds and shift gate")
+	for i in 5:
+		for j in 3:
+			s.world.sizes[6*i]=j
+			s.world.plan(s.life,i,j,true)
+	for i in 5:
+		for j in 3:
+			s.world.plan(s.life,i,j,false)
+			check(s.world.sizes[6*i]==j,"independent room plans")
+
+func run() -> void:
+	rules()
+	shots+="%dx%d/" % [root.size.x,root.size.y]
+	if DisplayServer.get_name()!="headless": DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(shots))
+	var t:=Story.new()
+	var old:=t.snapshot()
+	old.version=22
+	old.erase("world")
+	var cfg:=ConfigFile.new()
+	cfg.set_value("game","shift",old)
+	cfg.save(save_path)
+	launch()
+	check(game.story.snapshot()==t.snapshot(),"0.30 migration")
+	for key in t.world.snapshot():
+		var corrupt:=t.snapshot()
+		corrupt.world[key]=null
+		check(not t.valid(corrupt),"reject corrupted "+key)
+	var grades:=[0,0,0,0,0]
+	var titles:={}
+	for j in 100:
+		var b:Array=Books.SHELF[j]
+		titles[b[0]]=true
+		check(b.size()==3 and b[1] and b[2],"volume content")
+		grades[Books.grade(j)]+=1
+	check(grades==[50,25,15,7,3] and titles.size()==100,"collection")
+	game.atlas.go(P.TITLE)
+	game.render()
+	await snap("Title")
+	press("Мой профиль")
+	var input:LineEdit=game.page.get_node("LibraryName")
+	input.text="Дом лунного света"
+	input.text_changed.emit(input.text)
+	press("Библиотекарь · 1/6")
+	await snap("Profile")
+	press("Графика и музыка")
+	press("Музыка по сезонам · выкл")
+	press("Экономия заряда · выкл")
+	press("Графика · высокая")
+	check(Engine.max_fps==30 and game.sound.music.stream==game.sound.SEASONAL[0],"preferences")
+	press("Экономия заряда · вкл")
+	press("Графика · простая")
+	press("Назад")
+	press("Профили и копии")
+	press("Сделать копию")
+	press("2  ·  Новая библиотека")
+	check(game.story.world.avatar==0 and game.profiles.active==1,"independent profile")
+	press("Мой профиль")
+	press("Профили и копии")
+	press("1  ·  "+game.profiles.label(0))
+	check(game.story.world.library=="Дом лунного света","name survives")
+	press("Мой профиль")
+	press("Библиотекарь · 2/6")
+	press("Профили и копии")
+	press("Восстановить")
+	press("Восстановить копию")
+	check(game.story.world.avatar==1,"backup")
+	await snap("Slots")
+	press("Назад")
+	press("Назад")
+	press("Открыть библиотеку")
+	var s:Story=game.story
+	var d=s.world
+	for j in 2: pass_shift(s)
+	game.persist()
+	game.render()
+	press("Возврат")
+	await snap("Return")
+	press("Принять книгу")
+	check(d.loans[s.reader.portrait]==-1,"book returned")
+	press("К стойке")
+	press("Меню")
+	await snap("Menu")
+	press("У камина")
+	press("Спрятать кнопки")
+	check(game.sound.fire.playing,"ambience")
+	await snap("Rest")
+	press("Показать кнопки")
+	press("Назад")
+	check(not game.sound.fire.playing,"fire stops")
+	press("Полночь")
+	for run_id in 3:
+		for j in 10:
+			var a:Array=Text.TALE[j]
+			if run_id==0: await snap("Tale%d"%j)
+			press("Разгадать")
+			press(a[3+(a[6]+1)%3])
+			check(d.riddle==1,"wrong answer")
+			press(a[3+a[6]])
+			if run_id==0 and j==4:
+				reload_game()
+				s=game.story
+				d=s.world
+				press("Меню")
+				press("Полночь")
+			press(a[7+int(j<run_id*5)])
+			check(s.valid(s.snapshot()),"chapter saves")
+		check(d.ending()==run_id,"route")
+		await snap("Ending%d"%run_id)
+		if run_id<2: press("Пройти заново")
+	check(d.endings==7,"all endings")
+	press("Назад")
+	press("Открытия")
+	await snap("News")
+	press("Карта города")
+	await snap("Map")
+	for j in 6:
+		press(str(j+1))
+		var a:Array=Text.STREETS[j]
+		if j==0 or j==5: await snap("Shop%d"%j)
+		press(a[3+a[6]])
+		press("Купить за 3 жетона")
+		press("Назад")
+	check(d.streets==63 and d.purchases==63,"all streets")
+	press("Назад")
+	press("Рыжик")
+	press("Поискать")
+	press("Поискать")
+	press("Ошейник · Лесной")
+	press("Игрушка · Клубок")
+	press("Поиграть")
+	check(d.lost==1 and d.collar==1 and d.toy==1,"cat")
+	await snap("Cat")
+	press("Назад")
+	press("Сад")
+	for j in 6:
+		press(Text.FLOWERS[j]+"\nсемена")
+		press("Посадить")
+		press("Полить")
+		press("Назад")
+	pass_shift(s)
+	game.render()
+	for j in 6:
+		press(Text.FLOWERS[j]+"\nсрезать")
+		if j==5: await snap("Bloom")
+		press("Срезать")
+		press("Назад")
+	press("Собрать букет для стойки")
+	check(d.vase==63,"bouquet")
+	press("Назад")
+	press("Вечера")
+	for j in 6:
+		var a:Array=Text.PARTIES[j]
+		press(a[0])
+		press(a[2+a[4]])
+		if j==2: await snap("Party")
+		press("Назад")
+		pass_shift(s)
+		game.render()
+	check(d.parties==63,"events")
+	while d.volumes<100: pass_shift(s)
+	game.persist()
+	press("Назад")
+	press("Сто историй")
+	for j in 9: press("›")
+	await snap("Shelf")
+	press(Books.SHELF[99][0])
+	press("Читать отрывок")
+	await snap("Volume")
+	press("Назад")
+	press("Назад")
+	press("Дизайнер")
+	press("Второй этаж")
+	press("Размер · 100%")
+	press("Интерьер")
+	press("Весь зал\nИсходный")
+	press("Сохранить")
+	press("Весь зал\nВикторианский")
+	await snap("Designer")
+	press("Применить")
+	check(d.design[0]==1 and d.sizes[0]==2,"plan restored")
+	press("Назад")
+	await snap("Loft")
+	reload_game()
+	await snap("Counter")
+	var saved=game.story.snapshot()
+	game.persist()
+	var broken:=ConfigFile.new()
+	broken.set_value("game","shift",{})
+	broken.save(save_path)
+	launch()
+	check(game.story.snapshot()==saved,"automatic backup")
+	game.free()
+	await create_timer(0.4).timeout
+	print("Checks: ",checks,", failures: ",failures)
+	quit(int(failures>0))

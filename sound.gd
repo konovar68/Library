@@ -40,6 +40,10 @@ func _ready() -> void:
 	thread.max_polyphony = 3
 	add_child(thread)
 	add_child(outside)
+	fire.stream = preload("res://assets/fireplace.ogg")
+	plank.stream = preload("res://assets/plank.ogg")
+	add_child(fire)
+	add_child(plank)
 
 func listen(sky: int) -> void:
 	if active_sky == sky:
@@ -78,9 +82,10 @@ func update(story, turn_page := false) -> void:
 	bell.volume_db = -13 + effects_gain
 	song.volume_db = -13 + effects_gain
 	thread.volume_db = -11 + effects_gain
-	if music.stream != TRACKS[story.track]:
+	var track = SEASONAL[story.season] if story.world.seasonal else TRACKS[story.track]
+	if music.stream != track:
 		music.stop()
-		music.stream = TRACKS[story.track]
+		music.stream = track
 	if story.music and not music.playing:
 		music.play()
 	elif not story.music:
@@ -94,3 +99,15 @@ func update(story, turn_page := false) -> void:
 	elif turn_page:
 		pages.pitch_scale = randf_range(0.94, 1.06)
 		pages.play()
+
+const SEASONAL = [preload("res://assets/april.ogg"),preload("res://assets/july.ogg"),preload("res://assets/october.ogg"),preload("res://assets/january.ogg")]
+var fire := AudioStreamPlayer.new()
+var plank := AudioStreamPlayer.new()
+
+func ambience(story, resting: bool) -> void:
+	fire.volume_db = -20 + effects_gain
+	plank.volume_db = -28 + effects_gain
+	if resting and story.effects and story.world.fire:
+		if not fire.playing: fire.play()
+	else: fire.stop()
+	if not story.effects: plank.stop()

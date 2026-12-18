@@ -2,6 +2,10 @@ extends Control
 
 const Motion = preload("res://living_scene.gd")
 var illumination: Control
+var profiles := preload("res://profiles.gd").new()
+var atlas := preload("res://atlas_panel.gd").new()
+var last_screen := ""
+var last_book := -1
 const HallFloor = preload("res://hall_floor.gd")
 const Catalog = preload("res://catalog.gd")
 const WEEK = preload("res://assets/week.png")
@@ -57,14 +61,11 @@ var sound := preload("res://sound.gd").new()
 var save_warning := ""
 var arrival := Timer.new()
 func _ready() -> void:
-	if FileAccess.file_exists(save_path) and not story.restore(save_path):
-		save_warning = "Не удалось прочитать сохранение"
-	else:
-		# Запомним порядок до первого нажатия, в том числе при переносе старой игры.
-		persist()
+	profiles.open(self)
 	add_child(arrival)
 	arrival.one_shot = true
-	arrival.timeout.connect(render)
+	arrival.timeout.connect(func():
+		if not settings and atlas.mode==atlas.Page.CLOSED: render())
 	add_child(sound)
 	sound.update(story)
 	resized.connect(render)
@@ -120,12 +121,12 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings
 		sound.update(story, reading or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
 		var after := story.snapshot()
-		if before != after:
+		if before != after and atlas.mode!=atlas.Page.TITLE:
 			persist()
 		render()
-		if before != after:
+		if before != after and atlas.mode==atlas.Page.CLOSED:
 			honors.notify_gain(self, Story.report(before), Story.report(after))
-		if before.stage == Stage.REQUEST and story.stage == Stage.THANKS:
+		if before.stage == Stage.REQUEST and story.stage == Stage.THANKS and atlas.mode==atlas.Page.CLOSED:
 			celebrate()
 	)
 	for state in ["hover", "pressed", "hover_pressed"]:
@@ -146,7 +147,7 @@ func star(at: Vector2, radius: float) -> Polygon2D:
 	return shape
 
 func persist() -> void:
-	save_warning = "" if story.save(save_path) == OK else "Не удалось сохранить игру"
+	profiles.save(self)
 
 func night_art(index: int, sad := false) -> AtlasTexture:
 	var texture := AtlasTexture.new()
@@ -226,6 +227,23 @@ func render() -> void:
 	var card_h := gap - 76
 
 	box(page, Rect2(0, 0, w, h), Color("#703b27"))
+	Engine.max_fps = 30 if story.world.battery else 60
+	var resting := atlas.mode==atlas.Page.REST
+	sound.ambience(story,resting)
+	var screen := str([atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
+	if screen!=last_screen and last_screen and story.world.quality and not story.world.battery:
+		var tween := page.create_tween().set_parallel()
+		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
+		if last_book!=story.selected or atlas.mode==atlas.Page.BOOKS:
+			page.add_child(Motion.new(Motion.Kind.PAGE,Rect2(0,top,w,bottom-top)))
+	if screen!=last_screen and story.effects and (atlas.mode==atlas.Page.MAP or bulletin.opened and bulletin.section==bulletin.Page.FLOOR):
+		sound.plank.play()
+	last_book=story.selected
+	last_screen=screen
+	if atlas.mode!=atlas.Page.CLOSED:
+		sound.listen(story.sky if resting and story.effects else -1)
+		atlas.draw(self,top,bottom)
+		return
 	var ending := story.stage not in [Stage.REQUEST, Stage.THANKS]
 	var room := story.stage in [Stage.HALL, Stage.MEMORY, Stage.GALLERY]
 	var furnished := story.week > 1 or story.decor >= 0 or story.day > 1
@@ -306,7 +324,9 @@ func render() -> void:
 		draw_room(w, desk, count)
 	else:
 		picture(art, Rect2(0, 0, w, desk + 26))
-	if not settings and not seasonal and not window and not cat_scene and not ending and not friends.opened and not mail.opened:
+	if story.world.quality and not settings and not seasonal and not window and not cat_scene and not ending and not friends.opened and not mail.opened:
+		if story.mood==Story.Mood.HAPPY and scene in preload("res://expression.gd").EYES:
+			page.add_child(preload("res://expression.gd").new(scene,art,Vector2(w,desk+26),int(story.stage==Stage.THANKS)))
 		var previous: float = illumination.light if is_instance_valid(illumination) else float(story.visitor)
 		illumination = Motion.new(Motion.Kind.LIGHT,Rect2(0,0,w,desk),story.visitor,previous)
 		page.add_child(illumination)
@@ -317,6 +337,8 @@ func render() -> void:
 		else:
 			var kind := Weather.Condition.LEAVES if season == 2 else Weather.Condition.SNOW
 			page.add_child(WeatherEffect.new(kind, Rect2(w * 0.28, 0, w * 0.42, desk * 0.64)))
+	if panorama and story.sky!=Weather.Condition.LEAVES:
+		ornament(atlas.prop(7),Rect2(w-223,desk-189,201,201))
 	if panorama:
 		# Область стекла с учётом обрезки иллюстрации по высоте или ширине.
 		var frame := Vector2(w, desk + 26)
@@ -407,7 +429,7 @@ func render() -> void:
 		box(page, Rect2(26, menu_top, 80, 80), INK, 40, HONEY, 4)
 		for y in [25, 38, 51]:
 			box(page, Rect2(46, menu_top + y, 40, 5), PAPER, 2)
-		touch(page, Rect2(18, menu_top - 8, 96, 96), "Меню", toggle_menu)
+		touch(page, Rect2(18, menu_top - 8, 96, 96), "Меню", atlas.open_menu)
 	if not settings and not cat_scene and not confirming_reset and story.stage not in [Stage.MORNING, Stage.MEMORY]:
 		draw_weather_badge(w)
 	if cat_scene:
@@ -434,6 +456,12 @@ func render() -> void:
 		friends.badge(self, friend_id, 255)
 	if story.stage == Stage.REQUEST and story.week > 1:
 		mail.badge(self, w)
+	var face:int=story.reader.portrait
+	if story.stage==Stage.REQUEST and story.world.loans[face]>=0:
+		var r:=Rect2(19,342,171,76)
+		bulletin.button(self,r,"Возврат",atlas.go.bind(atlas.Page.RETURN),VIOLET,24)
+	if story.world.vase:
+		ornament(atlas.prop(14 if story.world.vase & 48 else (13 if story.world.vase & 2 else 12)),Rect2(114,146,101,103))
 	var reading := story.selected >= 0
 	var speaker: String = story.reader.name
 	var speech: String = story.speech
@@ -475,6 +503,8 @@ func render() -> void:
 		var pick := story.choose.bind(i) if story.stage == Stage.REQUEST else Callable()
 		draw_book(story.book(i), Vector2(x, shelf - 281 - (13 if chosen else 0)), chosen, pick)
 	draw_ledge(w, shelf)
+	if not reading and story.stage==Stage.REQUEST and (story.shifts*3+story.visitor)%8==5:
+		ornament(atlas.prop(6),Rect2(center-75,shelf-122,150,150))
 	if story.stage == Stage.THANKS:
 		var next := "Итоги смены" if story.issued == Catalog.READERS.size() else "Следующий читатель"
 		var pos := (story.day - 1) * Story.Schedule.PER_DAY + story.visitor
@@ -848,6 +878,7 @@ func close_panel() -> void:
 	album_index = -1
 
 func change_track() -> void:
+	story.world.seasonal=0
 	story.track = (story.track + 1) % sound.TRACKS.size()
 
 func toggle_menu() -> void:
@@ -870,6 +901,11 @@ func restart() -> void:
 	confirming_reset = false
 	var previous := story
 	story = Story.new()
+	story.world.library=previous.world.library
+	story.world.avatar=previous.world.avatar
+	story.world.quality=previous.world.quality
+	story.world.seasonal=previous.world.seasonal
+	story.world.battery=previous.world.battery
 	story.track = previous.track
 	story.music = previous.music
 	story.effects = previous.effects
@@ -881,7 +917,12 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if readings.opened:
+		if atlas.mode==atlas.Page.TITLE:
+			get_tree().quit()
+			return
+		elif atlas.mode!=atlas.Page.CLOSED:
+			atlas.back()
+		elif readings.opened:
 			readings.back()
 		elif exhibition.opened:
 			exhibition.back()

@@ -111,6 +111,7 @@ func launch() -> void:
 		game.free()
 	game = load("res://main.tscn").instantiate()
 	game.save_path = save_path
+	game.atlas.go(game.atlas.Page.CLOSED)
 	root.add_child(game)
 
 func reload_game() -> void:
@@ -251,6 +252,7 @@ func check_07_save(s, counts: Array) -> void:
 func check_friend_list() -> void:
 	var before = game.story.snapshot()
 	press("Меню")
+	press("Библиотека")
 	press("Друзья")
 	await capture("NoFriends")
 	press("Соня")
@@ -264,6 +266,7 @@ func check_friend_list() -> void:
 
 func check_letters() -> void:
 	press("Меню")
+	press("Библиотека")
 	press("Друзья")
 	await capture("Friends")
 	for i in 6:
@@ -278,6 +281,7 @@ func check_letters() -> void:
 
 func check_gallery() -> void:
 	press("Меню")
+	press("Библиотека")
 	press("Друзья")
 	await capture("AllFriends")
 	for i in 6:
@@ -296,6 +300,7 @@ func check_gallery() -> void:
 	reload_game()
 	check(game.story.framed == 5, "framed gift persists")
 	press("Меню")
+	press("Библиотека")
 	press("Читальный зал")
 	await capture("PaintingCollection")
 	press("К меню")
@@ -432,7 +437,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 22
+	old.version = 23
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -548,6 +553,7 @@ func check_search(day: int) -> void:
 	check(game.story.bookmarks == before and game.story.hiding_place == place, "retry")
 	await capture("Clue%d" % place)
 	press("Меню")
+	press("Библиотека")
 	press("Тайник Рыжика · %d/7" % before)
 	press("Погладить Рыжика")
 	check(game.habit == 0 and game.sound.purr.playing, "purr")
@@ -566,6 +572,7 @@ func check_search(day: int) -> void:
 	check(game.story.bookmarks == day and game.story.hiding_place == -1, "found persists")
 	if day == 7:
 		press("Меню")
+		press("Библиотека")
 		press("Тайник Рыжика · 7/7")
 		await capture("Stash7")
 		for entry in Ginger.FINDS:
@@ -589,6 +596,7 @@ func check_nights() -> void:
 	var labels := game.page.find_children("*", "Label", true, false) as Array
 	check(labels.any(func(label): return "Асю, Марка и Зою" in label.text), "upcoming readers announced")
 	press("Меню")
+	press("Библиотека")
 	press("Альбом гостей · 0/7")
 	await capture("EmptyAlbum")
 	press("К меню")
@@ -596,10 +604,12 @@ func check_nights() -> void:
 	reload_game()
 	check(game.story.track == 1 and game.sound.music.playing, "alternate track persists")
 	press("Меню")
+	press("Библиотека")
 	press("Мелодия · Между полок")
 	reload_game()
 	check(game.story.track == 2 and game.sound.music.playing and game.sound.music.stream.loop, "night waltz saved")
 	press("Меню")
+	press("Библиотека")
 	await capture("WaltzMenu")
 	press("Мелодия · Звёздный вальс")
 	press("Продолжить")
@@ -682,6 +692,7 @@ func check_nights() -> void:
 			check(game.story.framed == 5, "gift stays across weeks")
 		if week == 4:
 			press("Меню")
+			press("Библиотека")
 			press("Друзья")
 			await capture("NineFriends")
 			for i in range(6, 9):
@@ -699,6 +710,7 @@ func check_nights() -> void:
 			check(game.story.framed == 8, "new painting persists")
 		await capture("NightFinal%d" % week)
 		press("Меню")
+		press("Библиотека")
 		press("Альбом гостей · 7/7")
 		check(game.story.can_read() == (week >= 3), "unlocked after seven secrets")
 		await capture("Album%d" % week)
@@ -728,6 +740,7 @@ func check_expansion() -> void:
 		check(not s.rooms.solve(i, 0, 0), "locked room")
 	check(s.savings == 0, "new bank")
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	await capture("EmptyPlan")
 	press("Тайный архив")
@@ -756,6 +769,7 @@ func check_expansion() -> void:
 	press("На следующее утро")
 	check(game.story.rooms.available(0) and game.story.savings == 1, "day two morning")
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	press("Детский уголок")
 	press("Серп со звёздами")
@@ -787,6 +801,7 @@ func check_expansion() -> void:
 	for day in 3:
 		var funds: int = game.story.savings
 		press("Меню")
+		press("Библиотека")
 		press("Расширение")
 		await capture("Plan%d" % day)
 		for index in 4:
@@ -823,6 +838,7 @@ func check_expansion() -> void:
 			reload_game()
 	check(game.story.savings == 28 + 4 + 12 - 21, "bank reconciliation")
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	await capture("CompletePlan")
 	press("Тайный архив")
@@ -851,6 +867,7 @@ func check_mail() -> void:
 	fresh.save(save_path)
 	launch()
 	press("Меню")
+	press("Библиотека")
 	await capture("LettersMenu")
 	press("Письма на полях")
 	await capture("EmptyLetters")
@@ -901,6 +918,7 @@ func check_mail() -> void:
 		if week == 1:
 			game.render()
 			press("Меню")
+			press("Библиотека")
 			press("Письма на полях")
 			await capture("HalfLetters")
 			press("К меню")
@@ -927,6 +945,7 @@ func check_mail() -> void:
 	press("К стойке")
 	check(game.story.selected == 1 and not game.mail.opened, "desk mail keeps book")
 	press("Меню")
+	press("Библиотека")
 	press("Письма на полях")
 	await capture("RecoveredLetters")
 	for i in Letters.MAIL.size():
@@ -988,6 +1007,7 @@ func check_seasons() -> void:
 	for id in 4:
 		check(game.story.season == id, "season follows story")
 		press("Меню")
+		press("Библиотека")
 		await capture("SeasonMenu%d" % id)
 		press("Выставки")
 		for step in Seasons.ROUNDS:
@@ -1097,6 +1117,7 @@ func check_readings() -> void:
 	incomplete.album -= 128
 	check(not s.valid(incomplete), "no endings before secrets")
 	press("Меню")
+	press("Библиотека")
 	press("Альбом гостей · 7/7")
 	press("Ночные чтения · 0/21")
 	await capture("Invitations")
@@ -1152,6 +1173,7 @@ func check_readings() -> void:
 			reload_game()
 			check(Readings.count(game.story.readings) == 21, "all encounters saved")
 			press("Меню")
+			press("Библиотека")
 			press("Альбом гостей · 7/7")
 			press("Ночные чтения · 21/21")
 	await capture("CompletedReadings")
@@ -1182,6 +1204,7 @@ func check_cafe() -> void:
 	s.save(save_path)
 	launch()
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	press("Кофейня")
 	press("Открыть за 6 звёзд")
@@ -1234,6 +1257,7 @@ func check_cafe() -> void:
 				check(not s.serve(i, floori(option / 3.0), option % 3) and s.recipes == 0, "wrong combination")
 	check(dishes.size() == 9, "one favorite per reader")
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	press("Кофейня")
 	await capture("CafeDoor")
@@ -1269,6 +1293,7 @@ func check_cafe() -> void:
 	check(game.story.snapshot() == s.snapshot(), "queue and stars unchanged")
 	reload_game()
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	press("Кофейня")
 	press("Книжное кафе")
@@ -1300,6 +1325,7 @@ func check_cafe() -> void:
 
 func enter_yard() -> void:
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	press("Во дворик")
 
@@ -1417,6 +1443,7 @@ func check_garden() -> void:
 	launch()
 	check(game.story.snapshot() == late.snapshot(), "0.14.0 keeps all recipes and endings")
 	press("Меню")
+	press("Библиотека")
 	press("Звуки · вкл")
 	press("Расширение")
 	press("Во дворик")
@@ -1461,6 +1488,7 @@ func wipe(start: int, end: int) -> void:
 
 func enter_workshop() -> void:
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	press("Мастерская · %d/3" % game.story.restoration.finished())
 
@@ -1507,6 +1535,7 @@ func check_workshop() -> void:
 	corrupt.sewn[1] = 1
 	check(not Restoration.valid(corrupt), "no stitch before puzzle")
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	await capture("WorkshopDoor")
 	press("Мастерская · 0/3")
@@ -1625,6 +1654,7 @@ func check_life() -> void:
 		pass_shift(s)
 	check(s.valid(s.snapshot()), "event week saved")
 	press("Меню")
+	press("Библиотека")
 	await capture("Menu30")
 	press("Афиша")
 	await capture("Bulletin")
@@ -1685,6 +1715,7 @@ func check_life() -> void:
 	reload_game()
 	check(game.story.life.books[0].title == "Ключ от звёздной башни", "title persisted")
 	press("Меню")
+	press("Библиотека")
 	press("Афиша")
 	press("Порталы")
 	press(n.WORLDS[0][0])
@@ -1729,6 +1760,7 @@ func check_life() -> void:
 		game.persist()
 		reload_game()
 		press("Меню")
+		press("Библиотека")
 		press("Афиша")
 		if day < 5:
 			press("Поставки")
@@ -1775,6 +1807,7 @@ func check_life() -> void:
 	check(game.story.savings == funds-22,"exact floor cost")
 	reload_game()
 	press("Меню")
+	press("Библиотека")
 	press("Домой")
 	press("Почитать")
 	press("‹")
@@ -1817,6 +1850,7 @@ func check_more_stories() -> void:
 		check(not s.valid(data), "bad afterword board")
 	check(not Story.Afterword.valid({"painting": 0, "boards": locked.boards}, 6), "locked painting")
 	press("Меню")
+	press("Библиотека")
 	press("Обучение")
 	await capture("GuideStart")
 	press("Что ты будешь печь?")
@@ -1853,6 +1887,7 @@ func check_more_stories() -> void:
 	reload_game()
 	check(not game.sound.music.playing and not game.story.effects, "mute saved")
 	press("Меню")
+	press("Библиотека")
 	press("Музыка · выкл")
 	press("Звуки · выкл")
 	check(game.sound.music.volume_db == music_db and game.sound.pages.volume_db == pages_db, "restore last volume")
@@ -1886,6 +1921,7 @@ func check_more_stories() -> void:
 		await capture("Puzzle%d" % id)
 		reload_game()
 		press("Меню")
+		press("Библиотека")
 		press(Mystery.TITLE)
 		press("Финалы · 3/3")
 		press(Mystery.END_NAMES[id])
@@ -1977,6 +2013,7 @@ func check_campaign() -> void:
 		run.replay()
 		check(run.chapter == 0 and run.decisions == 0 and run.has_ending(end), "replay preserves endings")
 	press("Меню")
+	press("Библиотека")
 	await capture("MysteryMenu")
 	press(Mystery.TITLE)
 	await capture("MysteryCover")
@@ -2005,6 +2042,7 @@ func check_campaign() -> void:
 					await capture(id + "Hint")
 					reload_game()
 					press("Меню")
+					press("Библиотека")
 					press(Mystery.TITLE)
 					press("Продолжить историю")
 					check(game.story.mystery.matched == n, "saved puzzle prefix")
@@ -2024,6 +2062,7 @@ func check_campaign() -> void:
 		check(game.campaign.opened, "back to cover")
 	reload_game()
 	press("Меню")
+	press("Библиотека")
 	press(Mystery.TITLE)
 	await capture("MysteryDone")
 	press("Финалы · 3/3")
@@ -2058,6 +2097,7 @@ func check_apartment() -> void:
 	launch()
 	check(game.story.snapshot() == s.snapshot(), "upgrade from 0.19.0")
 	press("Меню")
+	press("Библиотека")
 	await capture("ApartmentMenu")
 	press("Домой")
 	await capture("HomeFirst")
@@ -2099,6 +2139,7 @@ func check_apartment() -> void:
 	s.save(save_path)
 	launch()
 	press("Меню")
+	press("Библиотека")
 	press("Домой")
 	press("Рыжик")
 	press("Корзинка")
@@ -2123,6 +2164,7 @@ func check_apartment() -> void:
 	s.save(save_path)
 	launch()
 	press("Меню")
+	press("Библиотека")
 	press("Домой")
 	var budget := s.savings
 	for id in [1, 2]:
@@ -2139,6 +2181,7 @@ func check_apartment() -> void:
 		await capture("HomeTheme%d" % id)
 		reload_game()
 		press("Меню")
+		press("Библиотека")
 		press("Домой")
 	check(game.story.savings == 5, "all decor purchased")
 	press("Почитать")
@@ -2198,6 +2241,7 @@ func check_city() -> void:
 		check(not s.valid(broken), "invalid city progress")
 	check(not s.city.search(-1, 0) and not s.city.search(3, 0) and not s.city.search(0, -1), "bounds on trail")
 	press("Меню")
+	press("Библиотека")
 	await capture("CityMenu")
 	press("В город")
 	await capture("CityMap")
@@ -2215,6 +2259,7 @@ func check_city() -> void:
 	await capture("CityResume")
 	reload_game()
 	press("Меню")
+	press("Библиотека")
 	press("В город")
 	for place in [0, 2, 1]:
 		press(City.PLACES[place])
@@ -2242,6 +2287,7 @@ func check_city() -> void:
 					if id == 0:
 						reload_game()
 						press("Меню")
+						press("Библиотека")
 						press("В город")
 						press(City.PLACES[place])
 						city = game.story.city
@@ -2259,6 +2305,7 @@ func check_city() -> void:
 	check(game.story.city.count() == 9, "complete collection")
 	reload_game()
 	press("Меню")
+	press("Библиотека")
 	press("В город")
 	press("Книжная лавка")
 	press("Последняя история")
@@ -2290,6 +2337,7 @@ func check_staff() -> void:
 	launch()
 	check(game.story.snapshot() == s.snapshot(), "upgrade from 0.17.0")
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	await capture("TeamDoor")
 	press("Помощники")
@@ -2395,6 +2443,7 @@ func check_staff() -> void:
 	s.save(save_path)
 	launch()
 	press("Меню")
+	press("Библиотека")
 	press("Расширение")
 	press("Помощники")
 	await capture("MasterGardener")
@@ -2446,6 +2495,7 @@ func check_honors() -> void:
 	s.save(save_path)
 	launch()
 	press("Меню")
+	press("Библиотека")
 	await capture("AwardsMenu")
 	press("Достижения")
 	await capture("NewAwards")
@@ -2470,6 +2520,7 @@ func check_honors() -> void:
 	await capture("FirstMedal")
 	reload_game()
 	press("Меню")
+	press("Библиотека")
 	press("Достижения")
 	press("Витрина")
 	await capture("FirstPrize")
@@ -2516,6 +2567,7 @@ func check_honors() -> void:
 	check(game.story.snapshot() == s.snapshot() and all.xp == 900 and all.medals == 45 and all.level == 7, "0.16.0 full credit")
 	check(not game.page.has_node("MedalNotice"), "no duplicate after migration")
 	press("Меню")
+	press("Библиотека")
 	await capture("LegendMenu")
 	press("Достижения")
 	press("Назад по разделам")
@@ -2547,6 +2599,7 @@ func check_honors() -> void:
 		reload_game()
 		check(game.story.statuette == i and game.story.selected == 1, "reward and open book persisted")
 		press("Меню")
+		press("Библиотека")
 		press("Достижения")
 		press("Витрина")
 		check(game.honors.preview == i, "show equipped reward on return")
@@ -2588,6 +2641,7 @@ func run() -> void:
 	reload_game()
 	check(game.sound.music.playing and game.sound.music.stream.loop, "loop music")
 	press("Меню")
+	press("Библиотека")
 	press("Музыка · вкл")
 	press("Звуки · вкл")
 	reload_game()
@@ -2596,6 +2650,7 @@ func run() -> void:
 	check(not game.sound.outside.playing, "muted window")
 	press("В библиотеку")
 	press("Меню")
+	press("Библиотека")
 	press("Музыка · выкл")
 	press("Тайник Рыжика · 0/7")
 	press("Погладить Рыжика")
@@ -2701,6 +2756,7 @@ func run() -> void:
 			press("К Соне")
 			press("К стойке")
 		press("Меню")
+		press("Библиотека")
 		await capture("Menu%d" % day)
 		press("Продолжить")
 	check(game.story.stage == Stage.FINAL, "concert")
