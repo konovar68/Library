@@ -109,7 +109,6 @@ func scene(ui) -> int:
 		Page.EVENTS: return 20
 		Page.NEWS: return 6
 		Page.BOOKS: return 10
-		Page.REST: return 19
 	return 7
 
 func heading(ui) -> String:
@@ -126,15 +125,15 @@ func draw(ui,top:float,bottom:float) -> void:
 	if mode==Page.TITLE:
 		title(ui,cx,ui.size.y)
 		return
-	var frame := Rect2(0,0,ui.size.x,ui.size.y if mode==Page.REST else top+3)
+	if mode==Page.REST:
+		rest(ui,Rect2(Vector2.ZERO,ui.size))
+		return
+	var frame := Rect2(0,0,ui.size.x,top+3)
 	if mode==Page.RETURN:
 		ui.picture(ui.illustration(s.reader.portrait),frame)
 		companion(ui,top)
 	elif mode==Page.CAT: ui.picture(ui.bulletin.scene(6),frame)
 	else: ui.picture(tile(scene(ui)),frame)
-	if mode==Page.REST:
-		rest(ui,frame)
-		return
 	if mode==Page.MENU:
 		button(ui,Rect2(ui.size.x-279,top-359,252,95),"Мой день",ui.hearth.open,EMERALD)
 		button(ui,Rect2(27,top-359,252,95),"Наследие",ui.heritage.open,EMERALD)
@@ -367,8 +366,15 @@ func find(d,day:int) -> void:
 
 func rest(ui,frame:Rect2) -> void:
 	var d=ui.story.world
-	ui.ornament(prop(7),Rect2(frame.size.x-307,frame.size.y-518,256,256))
-	if d.quality and ui.story.legacy.options[1]: ui.page.add_child(Motion.new(Motion.Kind.LIGHT,frame,0))
+	var room := ui.picture(preload("res://assets/fireside.png"),frame) as TextureRect
+	room.name = "Fireside"
+	if d.fire:
+		var light := ShaderMaterial.new()
+		light.shader = preload("res://firelight.gdshader")
+		var detailed := bool(d.quality and not d.battery)
+		light.set_shader_parameter("detailed", detailed)
+		light.set_shader_parameter("animate", detailed and ui.story.legacy.options[1])
+		room.material = light
 	if quiet:
 		ui.touch(ui.page,frame,"Показать кнопки",set.bind("quiet",false))
 		return

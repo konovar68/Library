@@ -1,4 +1,4 @@
-// The SDK is served by the portal. Godot starts in the same frame, without a worker.
+// The portal supplies the SDK. Standalone installations run without it.
 window.Library = (() => {
   const el = id => document.getElementById(id);
   const canvas = el('canvas');
@@ -11,8 +11,8 @@ window.Library = (() => {
     const next = ready && inGame && !blockers.size;
     if (playing === next) return;
     playing = next;
-    if (playing) sdk.features.GameplayAPI?.start();
-    else sdk.features.GameplayAPI?.stop();
+    if (playing) sdk?.features.GameplayAPI?.start();
+    else sdk?.features.GameplayAPI?.stop();
   }
 
   function block(reason, enabled) {
@@ -91,7 +91,7 @@ window.Library = (() => {
   };
 
   return {
-    async start(config) {
+    async start(config, portal = true) {
       el('retry').onclick = () => location.reload();
       el('pause').onclick = () => manualPause(true);
       el('resume').onclick = () => manualPause(false);
@@ -109,12 +109,14 @@ window.Library = (() => {
       // The pixel density can change independently of the CSS dimensions.
       window.addEventListener('resize', resize);
       try {
-        sdk = await YaGames.init();
-        sdk.on('game_api_pause', () => block('sdk', true));
-        sdk.on('game_api_resume', () => block('sdk', false));
-        // Only Russian is shipped and declared in the console.
-        const lang = sdk.environment.i18n.lang;
-        const locale = ['ru'].includes(lang) ? lang : 'ru';
+        let locale = 'ru';
+        if (portal) {
+          sdk = await YaGames.init();
+          sdk.on('game_api_pause', () => block('sdk', true));
+          sdk.on('game_api_resume', () => block('sdk', false));
+          const lang = sdk.environment.i18n.lang;
+          if (['ru'].includes(lang)) locale = lang;
+        }
         document.documentElement.lang = locale;
         const engine = new Engine(config);
         await engine.startGame({
@@ -141,7 +143,7 @@ window.Library = (() => {
       ready = true;
       el('loading').hidden = true;
       document.body.classList.add('ready');
-      sdk.features.LoadingAPI.ready();
+      sdk?.features.LoadingAPI.ready();
       gameplay();
     },
     update(active, season, week, day, issued, volumes, title, tip) {

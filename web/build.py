@@ -1,9 +1,13 @@
-"""Build the Yandex Games ZIP from the root of a Godot checkout."""
+"""Build the Yandex Games ZIP and, with --iphone, a standalone HTTPS version."""
+import argparse
 from pathlib import Path
 import shutil
 import subprocess
 import zipfile
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--iphone', action='store_true', help='also package the installable web app')
+args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 out = root / 'build' / 'yandex'
 out.mkdir(parents=True, exist_ok=True)
@@ -25,3 +29,7 @@ with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
     for name in files:
         z.write(out / name, name)
 print(f'{archive}: {size:,} bytes unpacked, {archive.stat().st_size:,} bytes zipped')
+
+if args.iphone:
+    from iphone.build_phone import build_phone
+    build_phone(root, out, files)

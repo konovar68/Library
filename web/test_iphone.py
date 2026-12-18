@@ -1,0 +1,95 @@
+"""Check the install page, first play and offline restart under a project subpath."""
+from contextlib import contextmanager
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import threading
+import zipfile
+
+from playwright.sync_api import sync_playwright
+
+ARCHIVE = Path(__file__).resolve().parents[1] / 'build' / 'BetweenShelves-iPhone.zip'
+
+
+@contextmanager
+def serve():
+    with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(ARCHIVE) as z:
+        z.extractall(Path(folder) / 'Library')
+        manifest = json.loads(z.read('manifest.webmanifest'))
+        assert manifest['scope'] == manifest['start_url'] == './'
+        assert manifest['display'] == 'standalone'
+        assert b'/sdk.js' not in z.read('index.html')
+        assert b'icon-180.png' in z.read('index.html')
+        with ThreadingHTTPServer(('127.0.0.1', 0), lambda *args: SimpleHTTPRequestHandler(
+                *args, directory=folder)) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                yield f'http://127.0.0.1:{server.server_port}/Library/', server
+            finally:
+                server.shutdown()
+
+
+def check(browser, device, url, server):
+    context = browser.new_context(**device)
+    page = context.new_page()
+    page.on('pageerror', lambda e: print('Page error', e, flush=True))
+    page.on('console', lambda m: print(m.type, m.text[:300], flush=True)
+            if m.type in ('error', 'warning') else None)
+    page.goto(url)
+    assert page.locator('#intro').is_visible()
+    page.locator('summary').tap()
+    assert page.locator('details p').first.is_visible()
+    page.locator('summary').tap()
+    page.locator('#play').tap()
+    page.wait_for_selector('body.ready', timeout=95000)
+    assert page.evaluate('!!navigator.serviceWorker.controller')
+    assert page.evaluate('typeof YaGames') == 'undefined'
+
+    def tap(x, from_bottom):
+        rect = page.locator('#canvas').bounding_box()
+        scale = rect['width'] / 720
+        page.touchscreen.tap(rect['x'] + x * scale, rect['y'] + rect['height'] - from_bottom * scale)
+
+    tap(510, 160)
+    page.wait_for_function('document.querySelector("#topic").textContent === "У камина"')
+    fire_off = 'Library.read("user://shift.cfg").includes(\'"fire": 0\')'
+    tap(210, 195)
+    page.wait_for_function(fire_off)
+    tap(210, 195)
+    page.wait_for_function('!' + fire_off)
+    tap(360, 89)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Между полок"')
+    tap(360, 273)
+    page.wait_for_timeout(1200)
+    tap(136, 410)
+    book = 'Library.read("user://shift.cfg").includes(\'"selected": 0\')'
+    page.wait_for_function(book)
+    print('Online play OK', flush=True)
+    page.close()
+    # Stop the origin itself. WebKit network emulation can block even cached navigation.
+    server.shutdown()
+    server.server_close()
+    page = context.new_page()
+    page.add_init_script('Object.defineProperty(navigator, "standalone", {value: true})')
+    page.goto(url)
+    page.wait_for_selector('body.ready', timeout=95000)
+    assert not page.locator('#intro').is_visible()
+    tap(360, 273)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Просьба читателя"')
+    assert page.evaluate(book)
+    print('Offline restart and selection OK', flush=True)
+    context.close()
+
+
+if __name__ == '__main__':
+    with serve() as (url, server), sync_playwright() as pw:
+        if '--webkit' in sys.argv:
+            browser = pw.webkit.launch(executable_path=pw.webkit.executable_path)
+        else:
+            browser = pw.chromium.launch(executable_path=shutil.which('chromium'),
+                                         args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])
+        check(browser, pw.devices['iPhone 14'], url, server)
+        browser.close()

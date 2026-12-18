@@ -121,7 +121,21 @@ func run() -> void:
 	press("Меню")
 	await snap("Menu")
 	press("У камина")
+	var flames = preload("res://firelight.gdshader")
+	var room = game.page.get_node("Fireside")
+	check(room.texture.get_height() >= 1280 and room.material.shader == flames, "portrait fireplace with fire")
+	press("Камин · вкл")
+	check(not d.fire and not game.sound.fire.playing, "extinguish and silence")
+	check(game.page.get_node("Fireside").material.shader != flames, "remove fire shader")
+	var stored := Story.new()
+	check(stored.restore(game.save_path) and not stored.world.fire, "remember extinguished fire")
+	d.battery = 1
+	press("Камин · выкл")
+	var light = game.page.get_node("Fireside").material
+	check(light.shader == flames and not light.get_shader_parameter("animate"), "static fire in battery mode")
+	d.battery = 0
 	press("Спрятать кнопки")
+	check(game.page.get_node("Fireside").material.shader == flames, "fire remains without controls")
 	check(game.sound.fire.playing,"ambience")
 	await snap("Rest")
 	press("Показать кнопки")
