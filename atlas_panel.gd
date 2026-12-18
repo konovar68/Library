@@ -134,6 +134,7 @@ func draw(ui,top:float,bottom:float) -> void:
 		rest(ui,frame)
 		return
 	if mode==Page.MENU:
+		button(ui,Rect2(ui.size.x-279,top-359,252,95),"Мой день",ui.hearth.open,EMERALD)
 		button(ui,Rect2(27,top-359,252,95),"Наследие",ui.heritage.open,EMERALD)
 		button(ui,Rect2(27,top-252,252,95),"Летопись",ui.annals.open,CLAY)
 		button(ui,Rect2(27,top-144,252,85),"Событие дня",ui.annals.open.bind(ui.annals.Screen.EVENT,false,true),PLUM,23)
@@ -306,6 +307,9 @@ func catalogue(ui,d,y:float) -> void:
 		ui.caption(ui.page,Rect2(cx-172,y+189,344,102),"Выдавайте книги\nПолка %d/35" % (shelf+1),22,EMERALD,true)
 	else:
 		var book:Array=Library.SHELF[index]
+		var received:bool=ui.story.hearth.received.has(index)
+		var label:="Записка в книге" if received else "Оставить записку"
+		button(ui,Rect2(cx-166,y-(ui.size.y-1280)*0.14-486,332,85),label,ui.hearth.open_note.bind(ui,index),CLAY,23)
 		var series:Array=Library.SERIES[index/10]
 		var cover:=Rect2(cx-280,y-256,191,258)
 		ui.box(ui.page,cover,Color.from_hsv(fmod(index*0.382,1.0),0.60,0.42),12,GOLD,6)
@@ -395,9 +399,11 @@ func visit(ui,d,y:float) -> void:
 			news=["Дедушка принёс наш маяк и просит ещё одну сказку!","Сосед выиграл в шахматы и подарил нам перец.","Я записала ваш рецепт на последней странице.","Наш парусник проплыл через весь пруд!","Первый василёк в новом гербарии!","Мои ученики уже играют вместе."][j]
 	if d.regulars[id]>2 and d.regulars[id]%2==0:
 		news="В этот раз я оставил"+("а" if id in [0,2,6,10,14,18,20] else "")+" записку следующему читателю. Ищите её на полях!"
+	var delay:int=ui.story.hearth.overdue(ui.story,id)
+	if delay>0: news="Срок возврата прошёл. Дней просрочки · %d. Штрафа нет." % delay
 	line(ui,y-148,287,review+friend+"\n"+news,26)
 	if d.loans[id]>=0:
-		row(ui,y+173,"Принять книгу",d.take_back.bind(id))
+		row(ui,y+173,"Принять книгу",ui.story.hearth.return_book.bind(ui.story,id))
 	else:
 		line(ui,y+152,112,"Книга вернулась. Подарок · 2 жетона" if d.regulars[id]==2 else "Книга снова на полке",25,true)
 

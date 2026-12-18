@@ -144,6 +144,7 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 	ui.caption(ui.page, Rect2(cx - 259, top - 35, 362, 70), "Моя квартира", 31, ui.PAPER, true)
 	ui.star(Vector2(cx + 143, top), 22)
 	ui.caption(ui.page, Rect2(cx + 170, top - 35, 89, 70), str(ui.story.savings), 24 if ui.story.savings < 1000 else 18, GOLD, true)
+	ui.atlas.button(ui,Rect2(26,37,220,86),"Гардероб",ui.hearth.open.bind(ui.hearth.WARDROBE),BRICK,23)
 	var home: Home = ui.story.home
 	for i in Home.PARTS.size():
 		var tab := Rect2(cx + [-311, -202, -63, 73, 193][i], cy - 266, [101, 131, 128, 112, 118][i], 87)

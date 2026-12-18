@@ -47,6 +47,8 @@ func _process(delta:float) -> void:
 
 func actor(pos:Vector2,h:float,frame:int,mirror:bool,texture:=CAST) -> void:
 	var tile:=texture.get_size()/4
+	draw_set_transform(pos-Vector2(0,h*0.04),0,Vector2(1,0.19))
+	draw_circle(Vector2.ZERO,h*0.28,Color("#29152552"),true,-1,true)
 	draw_set_transform(pos,0,Vector2(-1 if mirror else 1,1))
 	draw_texture_rect_region(texture,Rect2(-h*0.5,-h,h,h),Rect2(tile*Vector2(frame%4,frame/4),tile).grow(-3))
 	draw_set_transform(Vector2.ZERO)
@@ -90,7 +92,8 @@ func _draw() -> void:
 				var x:=phase if phase<1 else 2-phase
 				if kind==Kind.GUEST: x=t/1.53
 				var y:=0.93-0.18*(i%3)
-				var h:=size.y*(0.62 if kind==Kind.GUEST else (0.44 if kind==Kind.WALK else 0.22))
+				if kind==Kind.WALK and size.y<175: y=0.98-0.11*i
+				var h:=size.y*(0.62 if kind==Kind.GUEST else ((0.79 if size.y<175 else 0.44) if kind==Kind.WALK else 0.22))
 				var frame:=((i+variant)%2)*4+int(t*7+i)%4
 				actor(Vector2(lerpf(-h/2,size.x+h/2,x),size.y*y),h,frame,phase>1)
 		Kind.ROOM: room()

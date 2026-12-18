@@ -4,6 +4,8 @@ const Motion = preload("res://living_scene.gd")
 var illumination: Control
 var profiles := preload("res://profiles.gd").new()
 const Wander=preload("res://stage60.gd")
+const Breeze=preload("res://breeze.gd")
+var hearth:=preload("res://hearth_view.gd").new()
 var heritage:=preload("res://heritage.gd").new()
 var annals:=preload("res://annals.gd").new()
 var atlas := preload("res://atlas_panel.gd").new()
@@ -242,8 +244,8 @@ func render() -> void:
 	Engine.max_fps = 30 if story.world.battery else 60
 	var resting := atlas.mode==atlas.Page.REST
 	sound.ambience(story,resting)
-	var screen := str([heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
-	if not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
+	var screen := str([hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
+	if not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
 		var tween := page.create_tween().set_parallel()
 		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
 		if last_book!=story.selected or atlas.mode==atlas.Page.BOOKS:
@@ -253,6 +255,10 @@ func render() -> void:
 	last_book=story.selected
 	last_screen=screen
 	sound.special(story,heritage)
+	if hearth.opened:
+		sound.listen(-1)
+		hearth.draw(self,top,bottom)
+		return
 	if heritage.opened:
 		sound.listen(-1)
 		heritage.draw(self,top,bottom)
@@ -473,10 +479,16 @@ func render() -> void:
 		draw_pause(center, top, bottom)
 		return
 	if ending:
+		if story.stage==Stage.SHOP or story.stage==Stage.HALL:
+			atlas.button(self,Rect2(120,155,161,82),"Вечер",hearth.open.bind(hearth.DAY),VIOLET,24)
 		draw_ending(center, top, bottom)
 		return
 
 	honors.counter(self, w, desk)
+	if story.stage==Stage.REQUEST:
+		atlas.button(self,Rect2(120,155,161,82),"Мой день",hearth.open,TEAL,23)
+	elif story.hearth.last_find==Story.Life.day(story) and story.hearth.active>=0:
+		atlas.button(self,Rect2(120,155,161,82),"Находка",hearth.open.bind(hearth.LOST,story.hearth.active),VIOLET,23)
 	if story.legacy.displayed>=0:
 		ornament(annals.art(44+story.legacy.displayed),Rect2(184,desk-114,107,105))
 	if story.life.garland >= 0:
@@ -491,7 +503,7 @@ func render() -> void:
 		var r:=Rect2(19,342,171,76)
 		bulletin.button(self,r,"Возврат",atlas.go.bind(atlas.Page.RETURN),VIOLET,24)
 	if story.world.vase:
-		ornament(atlas.prop(14 if story.world.vase & 48 else (13 if story.world.vase & 2 else 12)),Rect2(114,146,101,103))
+		ornament(atlas.prop(14 if story.world.vase & 48 else (13 if story.world.vase & 2 else 12)),Rect2(172,244,91,93))
 	var reading := story.selected >= 0
 	var speaker: String = story.reader.name
 	var speech: String = story.speech
@@ -563,6 +575,7 @@ func hand_over() -> void:
 	var from:=Vector2(size.x/2+(story.last_try-1)*224-100,size.y-550)
 	draw_book(book,from,true,Callable())
 	var volume:=page.get_child(-1) as Control
+	page.add_child(Breeze.new(Breeze.CHECKOUT,Rect2(Vector2.ZERO,size)))
 	var tween:=volume.create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
 	tween.tween_property(volume,"position",Vector2(size.x/2-39,215),0.66)
 	tween.tween_property(volume,"scale",Vector2.ONE*0.41,0.66)
@@ -967,7 +980,9 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if heritage.opened:
+		if hearth.opened:
+			hearth.back()
+		elif heritage.opened:
 			if heritage.exporting: return
 			heritage.back()
 		elif annals.opened:
@@ -1206,6 +1221,7 @@ func draw_window_guest(cx: float, top: float, bottom: float, shelf: float, card_
 		action_button(cx - 288, bottom, 576, "К окну", weather.back)
 
 func _input(event:InputEvent) -> void:
+	if hearth.opened: return
 	var reading:=heritage.opened and heritage.screen==heritage.LIFE
 	var catalogue:=not heritage.opened and atlas.mode==atlas.Page.BOOKS
 	if not (reading or catalogue) or heritage.exporting: return
