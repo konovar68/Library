@@ -8,7 +8,9 @@ const PETS := ["Рыжик","Уголёк","Снежок","Архивариус"
 const WINGS := ["Детский зал","Музыкальный зал","Архив","Каминный зал","Кабинет","Тайная комната","Башня астронома"]
 const SKILLS := ["Шёпот леса","Хроники времени","Книга сновидений","Золотой переплёт","Язык зверей","Атлас забытых мест"]
 const SETTINGS := ["Текст","Движение","Переходы","Погода","Живые портреты"]
-const FIELDS := ["deck","first","dates","dreams","gave","echo","care","bond","beds","last_care","pairs","wings","visits","guests","spells","fast","replayed","gold","coins","training","upgrades","grant","funded","incidents","today","choice","count","chapter","step","votes","ends","photos","options","rare","displayed","anniversary","award","visions"]
+const FIELDS := ["later","pinned","deck","first","dates","dreams","gave","echo","care","bond","beds","last_care","pairs","wings","visits","guests","spells","fast","replayed","gold","coins","training","upgrades","grant","funded","incidents","today","choice","count","chapter","step","votes","ends","photos","options","rare","displayed","anniversary","award","visions"]
+var later:=0
+var pinned:=-1
 var deck := 0
 var first := PackedInt32Array()
 var dates := PackedInt32Array()
@@ -86,7 +88,7 @@ func issue(s) -> void:
 
 
 func close_day(s) -> void:
-	coins+=2
+	coins+=4 if s.era.graduated>=0 else 2
 	if s.staff.last>=0: coins+=training[s.staff.last]
 	if spells&8: gold+=1
 	for i in 15:
@@ -196,25 +198,34 @@ func claim(s) -> void:
 		coins+=10
 		photo(4,s)
 
+func seen_event(id:int) -> bool:
+	return bool((incidents if id<32 else later)&(1<<(id if id<32 else id-32)))
+
 func event(s) -> int:
-	# За 32 игровых дня каждая карточка появляется ровно один раз.
-	var order:=range(32)
+	if pinned>=0 and (today==Life.day(s) or replayed==Life.day(s)): return pinned
+	return shuffled(s,80)
+
+func shuffled(s,n:int) -> int:
+	# За полный цикл каждая карточка появляется ровно один раз.
+	var order:=range(n)
 	var rng:=RandomNumberGenerator.new()
-	rng.seed=(deck if deck else 1+abs(hash(s.order)))+Life.day(s)/32
-	for i in range(31,0,-1):
+	rng.seed=(deck if deck else 1+abs(hash(s.order)))+Life.day(s)/n
+	for i in range(n-1,0,-1):
 		var j:=rng.randi_range(0,i)
 		var prev=order[i]
 		order[i]=order[j]
 		order[j]=prev
-	return order[Life.day(s)%32]
+	return order[Life.day(s)%n]
 
 func decide(side:int,s) -> void:
 	if side not in [0,1] or today==Life.day(s): return
 	if not deck: deck=1+abs(hash(s.order))
+	pinned=event(s)
 	today=Life.day(s)
 	choice=side
-	if not incidents & (1<<event(s)):
-		incidents|=1<<event(s)
+	if not seen_event(pinned):
+		if pinned<32: incidents|=1<<pinned
+		else: later|=1<<(pinned-32)
 		count+=1
 		if side==0: coins+=3
 		else: s.world.earn(2)
@@ -277,7 +288,7 @@ func medals(s) -> int:
 	return total
 
 func level(s) -> int:
-	return mini(50,1+(medals(s)+s.shifts/3)/2)
+	return mini(50,s.era.level(s))
 
 func decorate(i:int,s) -> void:
 	if i not in range(4): return
@@ -293,12 +304,12 @@ static func valid(d,shifts:int,week:int) -> bool:
 		if sample is PackedInt32Array:
 			if d[key].size()!=sample.size(): return false
 		elif d[key]<sample and key not in ["coins"]: return false
-	var maxima:={"deck":4294967296,"gave":shifts,"echo":20,"pairs":31,"wings":127,"visits":127,"guests":15,"spells":63,"gold":shifts,
-	"upgrades":7,"grant":week,"funded":week,"incidents":4294967295,"today":shifts,"choice":1,"count":32,"chapter":15,"step":2,"votes":32767,"ends":31,
+	var maxima:={"pinned":79,"later":281474976710655,"deck":4294967296,"gave":shifts,"echo":20,"pairs":31,"wings":127,"visits":127,"guests":15,"spells":63,"gold":shifts,
+	"upgrades":7,"grant":week,"funded":week,"incidents":4294967295,"today":shifts,"choice":1,"count":80,"chapter":15,"step":2,"votes":32767,"ends":31,
 	"rare":15,"displayed":3,"anniversary":1,"award":1,"visions":3,"replayed":shifts}
 	for key in maxima:
 		if d[key]>maxima[key]: return false
-	if d.coins<0 or d.coins>1000000000 or d.count!=Life.bits(d.incidents) or d.votes>=(1<<d.chapter) or d.visits&~d.wings: return false
+	if d.coins<0 or d.coins>1000000000 or d.count!=Life.bits(d.incidents)+Life.bits(d.later) or d.votes>=(1<<d.chapter) or d.visits&~d.wings: return false
 	if (d.today==-1)!=(d.choice==-1) or (d.gave<0 and d.echo>=0): return false
 	if d.chapter==15 and not d.ends: return false
 	for i in 9:

@@ -3,6 +3,8 @@ extends Control
 const Motion = preload("res://living_scene.gd")
 var illumination: Control
 var profiles := preload("res://profiles.gd").new()
+const Wander=preload("res://stage60.gd")
+var heritage:=preload("res://heritage.gd").new()
 var annals:=preload("res://annals.gd").new()
 var atlas := preload("res://atlas_panel.gd").new()
 var last_screen := ""
@@ -240,8 +242,8 @@ func render() -> void:
 	Engine.max_fps = 30 if story.world.battery else 60
 	var resting := atlas.mode==atlas.Page.REST
 	sound.ambience(story,resting)
-	var screen := str([annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
-	if screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
+	var screen := str([heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
+	if not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
 		var tween := page.create_tween().set_parallel()
 		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
 		if last_book!=story.selected or atlas.mode==atlas.Page.BOOKS:
@@ -250,6 +252,11 @@ func render() -> void:
 		sound.plank.play()
 	last_book=story.selected
 	last_screen=screen
+	sound.special(story,heritage)
+	if heritage.opened:
+		sound.listen(-1)
+		heritage.draw(self,top,bottom)
+		return
 	if annals.opened:
 		sound.listen(-1)
 		annals.draw(self,top,bottom)
@@ -338,6 +345,9 @@ func render() -> void:
 		draw_room(w, desk, count)
 	else:
 		var current:=picture(art, Rect2(0, 0, w, desk + 26))
+		if pause and story.world.quality and story.legacy.options[1]:
+			page.add_child(Wander.new(Wander.Kind.GUEST,Rect2(0,0,w,desk),story,story.visitor))
+			if story.effects: sound.steps.play()
 		if story.stage==Stage.REQUEST and not settings and not pause and not window and story.legacy.options[2] and story.line==Story.Line.REQUEST and story.selected<0:
 			current.create_tween().tween_property(current,"modulate:a",1.0,0.36).from(0.52)
 		if story.legacy.options[3] and not settings and not window and story.sky==0 and not ending and not pause and not cat_scene:
@@ -957,7 +967,10 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if annals.opened:
+		if heritage.opened:
+			if heritage.exporting: return
+			heritage.back()
+		elif annals.opened:
 			annals.back()
 		elif atlas.mode==atlas.Page.TITLE:
 			get_tree().quit()
@@ -1191,3 +1204,25 @@ func draw_window_guest(cx: float, top: float, bottom: float, shelf: float, card_
 		action_button(cx - 78, bottom, 398, "Выдать книгу", weather.give.bind(story.day, story.week))
 	else:
 		action_button(cx - 288, bottom, 576, "К окну", weather.back)
+
+func _input(event:InputEvent) -> void:
+	var reading:=heritage.opened and heritage.screen==heritage.LIFE
+	var catalogue:=not heritage.opened and atlas.mode==atlas.Page.BOOKS
+	if not (reading or catalogue) or heritage.exporting: return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			heritage.start_drag=event.position
+			heritage.swiping=event.position.y<437+(size.y-1280)*0.62
+		elif heritage.swiping:
+			heritage.swiping=false
+			var distance:Vector2=event.position-heritage.start_drag
+			if absf(distance.x)<92 or absf(distance.x)<absf(distance.y)*1.3: return
+			var step:=1 if distance.x<0 else -1
+			if reading: heritage.jump(step,heritage.memories().size())
+			elif atlas.index<0: atlas.turn(step)
+			elif story.world.volumes>0:
+				atlas.index=posmod(atlas.index+step,story.world.volumes)
+				atlas.shelf=atlas.index/10
+			if story.effects and catalogue: sound.pages.play()
+			render()
+			if story.legacy.options[2]: page.add_child(Motion.new(Motion.Kind.PAGE,Rect2(Vector2.ZERO,size)))

@@ -59,7 +59,7 @@ func restore(data: Dictionary) -> void:
 		set(key,data[key])
 
 func earn(n := 1) -> void:
-	volumes = mini(200,volumes+n)
+	volumes = mini(350,volumes+n)
 	tokens += n
 
 func lend(reader: Dictionary, success: bool) -> void:
@@ -91,7 +91,7 @@ func buy(i: int) -> void:
 	if i in range(6) and streets & (1<<i) and not purchases & (1<<i) and tokens >= 3:
 		purchases |= 1<<i
 		tokens -= 3
-		if i==3: volumes=mini(200,volumes+5)
+		if i==3: volumes=mini(350,volumes+5)
 
 func tend(i: int, shifts: int) -> void:
 	if i >= 4 and not (purchases & 1): return
@@ -165,7 +165,7 @@ static func valid(d, shifts: int, life: Dictionary) -> bool:
 		if key not in ["loans","regulars","design","sizes","plans","sown","library"] and (not d.get(key) is int or d[key] < (-1 if key in ["returned","find_day","host_day"] else 0)):
 			return false
 	if not d.get("library") is String or d.library.length() > 22 or "\n" in d.library: return false
-	var limits := {"avatar":5,"quality":1,"battery":1,"seasonal":1,"fire":1,"volumes":200,"streets":63,
+	var limits := {"avatar":5,"quality":1,"battery":1,"seasonal":1,"fire":1,"volumes":350,"streets":63,
 		"purchases":63,"watered":63,"basket":63,"vase":63,"parties":63,"host_day":shifts,"find_day":shifts,
 		"returned":Catalog.BOOKS.size()-1,"collar":3,"toy":2,"lost":6,"chapter":10,"riddle":2,"endings":7,
 		"mistakes":2097151,"gifts":2097151}

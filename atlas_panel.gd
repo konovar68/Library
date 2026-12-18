@@ -134,6 +134,7 @@ func draw(ui,top:float,bottom:float) -> void:
 		rest(ui,frame)
 		return
 	if mode==Page.MENU:
+		button(ui,Rect2(27,top-359,252,95),"Наследие",ui.heritage.open,EMERALD)
 		button(ui,Rect2(27,top-252,252,95),"Летопись",ui.annals.open,CLAY)
 		button(ui,Rect2(27,top-144,252,85),"Событие дня",ui.annals.open.bind(ui.annals.Screen.EVENT,false,true),PLUM,23)
 	elif mode==Page.PROFILE:
@@ -290,7 +291,7 @@ func guess(d,i:int) -> void:
 func catalogue(ui,d,y:float) -> void:
 	var cx:float=ui.size.x/2
 	if index<0:
-		line(ui,y-278,71,"В коллекции · %d/200" % d.volumes,28,true)
+		line(ui,y-278,71,"В коллекции · %d/350" % d.volumes,28,true)
 		for j in 10:
 			var id:=shelf*10+j
 			var label:String=Library.SHELF[id][0] if id<d.volumes else "№ %d  ·  ?" % (id+1)
@@ -302,7 +303,7 @@ func catalogue(ui,d,y:float) -> void:
 				ui.caption(ui.page,r,label,24,ui.INK)
 		button(ui,Rect2(cx-295,y+210,113,88),"‹",turn.bind(-1))
 		button(ui,Rect2(cx+182,y+210,113,88),"›",turn.bind(1))
-		ui.caption(ui.page,Rect2(cx-172,y+189,344,102),"Выдавайте книги\nПолка %d/20" % (shelf+1),22,EMERALD,true)
+		ui.caption(ui.page,Rect2(cx-172,y+189,344,102),"Выдавайте книги\nПолка %d/35" % (shelf+1),22,EMERALD,true)
 	else:
 		var book:Array=Library.SHELF[index]
 		var series:Array=Library.SERIES[index/10]
@@ -313,10 +314,11 @@ func catalogue(ui,d,y:float) -> void:
 		ui.caption(ui.page,Rect2(cx-74,y-254,364,82),"№ %d · %s" % [index+1,Library.RARITY[Library.grade(index)]],23,PLUM,true)
 		ui.caption(ui.page,Rect2(cx-69,y-163,358,146),book[1],27,ui.INK)
 		line(ui,y+22,154,"«%s»" % book[2] if read else series[0]+". "+series[1]+".",26)
-		row(ui,y+198,"Об издании" if read else "Читать отрывок",flip.bind(ui),PLUM)
+		pair(ui,y+198,0,"Об издании" if read else "Читать отрывок",flip.bind(ui))
+		pair(ui,y+198,1,"Формуляр",ui.heritage.open.bind(index),true)
 
 func turn(n:int) -> void:
-	shelf=posmod(shelf+n,20)
+	shelf=posmod(shelf+n,35)
 
 func flip(ui) -> void:
 	read=not read

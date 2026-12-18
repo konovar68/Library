@@ -20,11 +20,11 @@ func snap(id:String) -> void:
 
 func rules() -> void:
 	var titles:={}
-	for j in 200:
+	for j in 350:
 		var b:Array=F.SHELF[j]
 		titles[b[0]]=true
 		check(b[1] and b[2] and F.SERIES[j/10].size()==2,"book")
-	check(titles.size()==200,"200 unique titles")
+	check(titles.size()==350,"350 unique titles")
 	var s:=Story.new()
 	var l:=s.legacy
 	for key in L.FIELDS:
@@ -41,10 +41,10 @@ func rules() -> void:
 		l.replay()
 	check(l.ends==31 and not 0 in ends,"all endings")
 	print("Finals ",ends)
-	for i in 32:
+	for i in 80:
 		var event_id:=l.event(s)
 		l.decide(i%2,s)
-		check(l.count==i+1 and l.incidents&(1<<event_id)!=0,"no repeats")
+		check(l.count==i+1 and l.seen_event(event_id),"no repeats")
 		var before:=l.snapshot()
 		l.decide(1-i%2,s)
 		check(l.snapshot()==before,"no double reward")
@@ -256,10 +256,10 @@ func run() -> void:
 	game.render()
 	press("Меню")
 	press("Открытия")
-	game.story.world.volumes=200
+	game.story.world.volumes=350
 	press("Каталог")
 	press("‹")
-	press("Свет между полок")
+	press("До новой встречи")
 	press("Читать отрывок")
 	await snap("Last")
 	game.free()

@@ -65,6 +65,12 @@ func _draw() -> void:
 		Kind.FLOWER: plant(size*Vector2(0.5,0.93),variant%6,variant/6,1.0)
 		Kind.GARDEN: insects()
 		Kind.DROPS:
+			for j in 5:
+				var pos:=Vector2(size.x*(j+0.5)/5.0,size.y*0.71+6*sin(1.7*t+j))
+				for k in 4:
+					var v:=Vector2(3*sin(t+k+j),k*6)
+					var w:=Vector2(10+5*cos(1.3*t+j+k),0)
+					draw_line(pos+v-w,pos+v+w,Color(1.0,0.82,0.52,0.13-0.023*k),2,true)
 			for i in 12:
 				var p:=Vector2(size.x*(i+0.25)/12+sin(i+t)*1.3,size.y*fposmod(t*0.21+i*0.618,1.0))
 				draw_line(p-Vector2(0,19),p,Color(0.81,0.93,1.0,0.18),2,true)

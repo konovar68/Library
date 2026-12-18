@@ -7,20 +7,20 @@ const LIMIT:=262144
 static func encode(s) -> String:
 	var raw:=var_to_bytes(s.snapshot())
 	var payload:=Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_DEFLATE))
-	return "S50.%d.%s.%s" % [raw.size(),payload.sha256_text(),payload]
+	return "S60.%d.%s.%s" % [raw.size(),payload.sha256_text(),payload]
 
 static func decode(code:String):
 	if code.length()>LIMIT: return null
 	var parts:=code.strip_edges().split(".",true,3)
-	if parts.size()!=4 or parts[0]!="S50" or not parts[1].is_valid_int(): return null
+	if parts.size()!=4 or parts[0] not in ["S50","S60"] or not parts[1].is_valid_int(): return null
 	var n:=parts[1].to_int()
 	if n<1 or n>LIMIT or parts[3].sha256_text()!=parts[2]: return null
 	var raw:=Marshalls.base64_to_raw(parts[3]).decompress(n,FileAccess.COMPRESSION_DEFLATE)
 	if raw.size()!=n: return null
 	var data=bytes_to_var(raw)
-	if not data is Dictionary or data.get("version")!=24: return null
+	if not data is Dictionary or data.get("version") not in [24,25]: return null
 	var candidate:=Story.new()
-	if not candidate.valid(data): return null
+	if data.version==25 and not candidate.valid(data): return null
 	# Применяем ту же проверку и загрузку, что и при обычном запуске игры.
 	var cfg:=ConfigFile.new()
 	cfg.set_value("game","shift",data)

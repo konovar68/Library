@@ -148,7 +148,7 @@ func draw(ui,top:float,bottom:float) -> void:
 	if screen==Screen.HOME or screen==Screen.RANK:
 		var b:=Rect2(cx-229,top-166,458,93)
 		ui.box(ui.page,b,Color("#351e29ef"),32,HONEY,6)
-		ui.caption(ui.page,b,"Ур. %d  ·  Награды %d/100" % [l.level(s),l.medals(s)],25,ui.PAPER,true)
+		ui.caption(ui.page,b,"Ур. %d  ·  Награды %d/175" % [s.era.level(s),s.era.medals(s)],25,ui.PAPER,true)
 	if screen==Screen.TALE and l.step==0 and l.chapter<15:
 		var pt:=Vector2((0.20+0.29*(l.chapter%3))*ui.size.x,top*(0.24+0.15*(l.chapter%4)))
 		ui.ornament(art(47),Rect2(pt-Vector2(50,50),Vector2(100,100)))
@@ -363,7 +363,7 @@ func solve(l:L,i:int) -> void:
 
 func event(ui,l:L,y:float) -> void:
 	var a:Array=A.EVENTS[l.event(ui.story)]
-	line(ui,y-260,80,"События · %d/32" % l.count,26,true)
+	line(ui,y-260,80,"События · %d/80" % l.count,26,true)
 	line(ui,y-161,159,a[0],28)
 	if l.today==L.Life.day(ui.story):
 		line(ui,y+16,127,a[l.choice+3],26,true)
@@ -371,7 +371,7 @@ func event(ui,l:L,y:float) -> void:
 		else: line(ui,y+167,111,"Следующий случай завтра.",24)
 	else:
 		for i in 2:
-			var suffix:String="" if l.incidents&(1<<l.event(ui.story)) else [" · 3 монеты"," · 2 тома"][i]
+			var suffix:String="" if l.seen_event(l.event(ui.story)) else [" · 3 монеты"," · 2 тома"][i]
 			row(ui,y+42+117*i,a[1+i]+suffix,l.decide.bind(i,ui.story),BLUE if i else GREEN)
 
 func visitors(ui,l:L,y:float) -> void:
@@ -451,7 +451,7 @@ func money(ui,l:L,y:float) -> void:
 		pair(ui,y+20,0,"Сотрудники",select.bind(0))
 		pair(ui,y+20,1,"Оснащение",select.bind(1),true)
 		row(ui,y+127,"Купить 3 тома · 4 монеты",purchase.bind(s),BLUE)
-		line(ui,y+223,78,note if note else "В каталоге · %d/200" % s.world.volumes,23)
+		line(ui,y+223,78,note if note else "В каталоге · %d/350" % s.world.volumes,23)
 	elif index==0:
 		line(ui,y-185,117,"Обучение стоит 4 монеты. За поручение обученный сотрудник принесёт больше денег.",24)
 		for i in 3:
@@ -467,10 +467,10 @@ func money(ui,l:L,y:float) -> void:
 			row(ui,y+8+100*i,name+(" ✓" if l.upgrades&(1<<i) else " · 6 монет"),l.upgrade.bind(i),BLUE if i==1 else GREEN)
 
 func purchase(s) -> void:
-	if s.world.volumes==200: note="Все полки заполнены."
+	if s.world.volumes==350: note="Все полки заполнены."
 	elif s.legacy.pay(4):
-		s.world.volumes=mini(200,s.world.volumes+3)
-		note="В каталоге · %d/200" % s.world.volumes
+		s.world.volumes=mini(350,s.world.volumes+3)
+		note="В каталоге · %d/350" % s.world.volumes
 	else: note="Не хватает монет"
 
 func train(i:int,s) -> void:
