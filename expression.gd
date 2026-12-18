@@ -34,6 +34,17 @@ func _draw() -> void:
 	var pair:Array=EYES[id]
 	var radius:float=pair[4]
 	var beat:=sin(t*2.7+id)
+	if id<9 or id>=18:
+		# Тонкие блики на пряди у виска и складках под воротом.
+		var temple:=Vector2(pair[0]-17,pair[1]-10)
+		var lock:=PackedVector2Array()
+		for n in 12:
+			var u:=n/11.0
+			lock.append(temple+Vector2(-3*sin(5*u)+1.6*beat*u,20*u))
+		draw_polyline(lock,Color(1,0.81,0.50,0.32),0.75,true)
+		var collar:=Vector2(pair[0]+8,pair[1]+47-1.6*beat)
+		for side in [-1,1]:
+			draw_arc(collar+Vector2(side*29,10),21+beat,3.8,5.25,12,Color(1,0.92,0.73,0.15),1,true)
 	var blink:=clampf(1.0-absf(fposmod(t,3.8+0.12*(id%4))-1.8)*10.0,0.0,1.0)
 	for side in 2:
 		var eye:=Vector2(pair[side*2],pair[side*2+1])

@@ -200,7 +200,7 @@ func run() -> void:
 	while d.volumes<100: pass_shift(s)
 	game.persist()
 	press("Назад")
-	press("Сто историй")
+	press("Каталог")
 	for j in 9: press("›")
 	await snap("Shelf")
 	press(Books.SHELF[99][0])

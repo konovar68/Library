@@ -13,7 +13,7 @@ const CLAY := Color("#8c3d2c")
 const GOLD := Color("#ffd88d")
 const COCOA := Color("#321c22ed")
 enum Page { CLOSED, TITLE, MENU, NEWS, MAP, GARDEN, BOOKS, EVENTS, QUEST, CAT, REST, PROFILE, SLOTS, OPTIONS, RETURN }
-const NAMES := ["","Между полок","Библиотека","Открытия","Карта города","Сад","Сто историй","Вечера","Полночная библиотека","Рыжик","У камина","Мой профиль","Библиотеки","Настройки","Возврат книги"]
+const NAMES := ["","Между полок","Библиотека","Открытия","Карта города","Сад","Каталог","Вечера","Полночная библиотека","Рыжик","У камина","Мой профиль","Библиотеки","Настройки","Возврат книги"]
 var mode := Page.TITLE
 var source := Page.TITLE
 var index := -1
@@ -87,7 +87,7 @@ func card(ui,y:float,i:int,label:String,img:int,fn:Callable) -> void:
 func title(ui,cx:float,h:float) -> void:
 	var d=ui.story.world
 	ui.picture(tile(7),Rect2(0,0,ui.size.x,h))
-	if d.quality: ui.page.add_child(Motion.new(Motion.Kind.CURTAINS,Rect2(0,0,ui.size.x,h)))
+	if d.quality and ui.story.legacy.options[1]: ui.page.add_child(Motion.new(Motion.Kind.CURTAINS,Rect2(0,0,ui.size.x,h)))
 	ui.box(ui.page,Rect2(cx-310,107,620,194),COCOA,46,GOLD,9)
 	ui.caption(ui.page,Rect2(cx-285,127,570,47),"✦   БИБЛИОТЕКА   ✦",23,GOLD,true)
 	ui.caption(ui.page,Rect2(cx-296,172,592,109),d.library if d.library else "Между полок",48 if d.library.length()<15 else 34,ui.PAPER,true)
@@ -133,9 +133,14 @@ func draw(ui,top:float,bottom:float) -> void:
 	if mode==Page.REST:
 		rest(ui,frame)
 		return
+	if mode==Page.MENU:
+		button(ui,Rect2(27,top-252,252,95),"Летопись",ui.annals.open,CLAY)
+		button(ui,Rect2(27,top-144,252,85),"Событие дня",ui.annals.open.bind(ui.annals.Screen.EVENT,false,true),PLUM,23)
+	elif mode==Page.PROFILE:
+		button(ui,Rect2(28,top-181,251,93),"Параметры",ui.annals.open.bind(ui.annals.Screen.SETTINGS,true),PLUM,24)
 	if mode in [Page.MENU,Page.PROFILE,Page.SLOTS]:
 		ui.ornament(prop(d.avatar),Rect2(ui.size.x-237,top-249,204,204))
-	if mode in [Page.GARDEN,Page.CAT,Page.QUEST,Page.MAP] and d.quality:
+	if mode in [Page.GARDEN,Page.CAT,Page.QUEST,Page.MAP] and d.quality and ui.story.legacy.options[3]:
 		if mode==Page.GARDEN: ui.page.add_child(Motion.new(Motion.Kind.GARDEN,frame))
 		elif mode!=Page.MAP: ui.page.add_child(ui.SeasonEffect.new(1,frame))
 	if mode==Page.MAP and index<0: pins(ui,top)
@@ -161,7 +166,7 @@ func draw(ui,top:float,bottom:float) -> void:
 			card(ui,cy-258,5,"У камина",19,go.bind(Page.REST))
 		Page.NEWS:
 			for i in 6:
-				card(ui,cy-258,i,["Карта города","Сад","Сто историй","Вечера","Рыжик","Дизайнер"][i],[6,8,10,20,7,23][i],discover.bind(ui,i))
+				card(ui,cy-258,i,["Карта города","Сад","Каталог","Вечера","Рыжик","Дизайнер"][i],[6,8,10,20,7,23][i],discover.bind(ui,i))
 		Page.MAP: town(ui,d,cy)
 		Page.GARDEN: garden(ui,d,cy)
 		Page.EVENTS: events(ui,d,cy)
@@ -285,7 +290,7 @@ func guess(d,i:int) -> void:
 func catalogue(ui,d,y:float) -> void:
 	var cx:float=ui.size.x/2
 	if index<0:
-		line(ui,y-278,71,"В коллекции · %d/100" % d.volumes,28,true)
+		line(ui,y-278,71,"В коллекции · %d/200" % d.volumes,28,true)
 		for j in 10:
 			var id:=shelf*10+j
 			var label:String=Library.SHELF[id][0] if id<d.volumes else "№ %d  ·  ?" % (id+1)
@@ -297,13 +302,13 @@ func catalogue(ui,d,y:float) -> void:
 				ui.caption(ui.page,r,label,24,ui.INK)
 		button(ui,Rect2(cx-295,y+210,113,88),"‹",turn.bind(-1))
 		button(ui,Rect2(cx+182,y+210,113,88),"›",turn.bind(1))
-		ui.caption(ui.page,Rect2(cx-172,y+189,344,102),"Выдавайте книги\nПолка %d/10" % (shelf+1),22,EMERALD,true)
+		ui.caption(ui.page,Rect2(cx-172,y+189,344,102),"Выдавайте книги\nПолка %d/20" % (shelf+1),22,EMERALD,true)
 	else:
 		var book:Array=Library.SHELF[index]
 		var series:Array=Library.SERIES[index/10]
 		var cover:=Rect2(cx-280,y-256,191,258)
 		ui.box(ui.page,cover,Color.from_hsv(fmod(index*0.382,1.0),0.60,0.42),12,GOLD,6)
-		ui.picture(tile([0,8,7,6,4,1,11,10,5,12][index/10]),Rect2(cx-270,y-142,171,133))
+		ui.picture(tile([0,8,7,6,4,1,11,10,5,12][(index/10)%10]),Rect2(cx-270,y-142,171,133))
 		ui.caption(ui.page,Rect2(cx-270,y-249,171,103),book[0],20,ui.PAPER,true)
 		ui.caption(ui.page,Rect2(cx-74,y-254,364,82),"№ %d · %s" % [index+1,Library.RARITY[Library.grade(index)]],23,PLUM,true)
 		ui.caption(ui.page,Rect2(cx-69,y-163,358,146),book[1],27,ui.INK)
@@ -311,7 +316,7 @@ func catalogue(ui,d,y:float) -> void:
 		row(ui,y+198,"Об издании" if read else "Читать отрывок",flip.bind(ui),PLUM)
 
 func turn(n:int) -> void:
-	shelf=posmod(shelf+n,10)
+	shelf=posmod(shelf+n,20)
 
 func flip(ui) -> void:
 	read=not read
@@ -355,7 +360,7 @@ func find(d,day:int) -> void:
 func rest(ui,frame:Rect2) -> void:
 	var d=ui.story.world
 	ui.ornament(prop(7),Rect2(frame.size.x-307,frame.size.y-518,256,256))
-	if d.quality: ui.page.add_child(Motion.new(Motion.Kind.LIGHT,frame,0))
+	if d.quality and ui.story.legacy.options[1]: ui.page.add_child(Motion.new(Motion.Kind.LIGHT,frame,0))
 	if quiet:
 		ui.touch(ui.page,frame,"Показать кнопки",set.bind("quiet",false))
 		return

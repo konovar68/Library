@@ -2,7 +2,7 @@ extends Control
 
 # Координаты движения заданы в логических пикселях. Время общее между
 # перерисовками страницы, поэтому касания не возвращают кота в начало пути.
-enum Kind { LIGHT, CURTAINS, WALK, READER, CANDLE, BALL, FLOWER, GARDEN, PAGE }
+enum Kind { LIGHT, CURTAINS, WALK, READER, CANDLE, BALL, FLOWER, GARDEN, PAGE, DROPS, INTRO }
 const FUR := Color("#df762b")
 const DARK := Color("#46251e")
 const CREAM := Color("#fff1cc")
@@ -20,8 +20,15 @@ func _init(type: int, rect: Rect2, id := 0, previous := 0.0) -> void:
 	light = previous
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
-	if kind==Kind.PAGE: z_index=4
-	if kind not in [Kind.PAGE,Kind.BALL]: t = Time.get_ticks_msec() / 1000.0
+	if kind in [Kind.PAGE,Kind.INTRO]: z_index=4
+	if kind not in [Kind.PAGE,Kind.BALL,Kind.INTRO]: t = Time.get_ticks_msec() / 1000.0
+
+func _ready() -> void:
+	var game=get_parent().get_parent()
+	if not game or not "story" in game: return
+	if kind in [Kind.BALL,Kind.CURTAINS,Kind.WALK,Kind.READER,Kind.GARDEN,Kind.FLOWER,Kind.CANDLE,Kind.LIGHT] and not game.story.legacy.options[1]:
+		light=variant
+		set_process(false)
 
 func _process(delta: float) -> void:
 	t += delta
@@ -29,9 +36,26 @@ func _process(delta: float) -> void:
 	queue_redraw()
 	if kind == Kind.BALL and t > 2.4: set_process(false)
 	if kind==Kind.PAGE and t>=0.26: queue_free()
+	if kind==Kind.INTRO:
+		modulate.a=clampf((0.93-t)*3,0,1)
+		if t>=0.93: queue_free()
 
 func _draw() -> void:
 	match kind:
+		Kind.INTRO:
+			draw_rect(Rect2(Vector2.ZERO,size),Color("#183f39"))
+			draw_set_transform(size*0.5,0,Vector2.ONE)
+			for side in [-1,1]:
+				draw_set_transform(size*0.5,0,Vector2(side,1))
+				var cover:=PackedVector2Array([Vector2(0,-29),Vector2(97,-53),Vector2(97,42),Vector2(0,63)])
+				draw_colored_polygon(cover,BRASS)
+				for i in 3:
+					draw_line(Vector2(15,-9+i*19),Vector2(78,-24+i*19),Color("#a26b40"),3,true)
+			draw_set_transform(size*0.5,0,Vector2.ONE)
+			var angle:=PI*fposmod(t*3,1)
+			var edge:=Vector2(cos(angle)*96,-29-69*sin(angle))
+			if absf(edge.x)>0.1:
+				draw_colored_polygon(PackedVector2Array([Vector2(0,-29),edge,edge+Vector2(0,89),Vector2(0,60)]),CREAM)
 		Kind.PAGE:
 			var k:=clampf(t/0.26,0,1)
 			if k<=0.001 or k>=0.999: return
@@ -40,10 +64,18 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(x,0),Vector2(x+120*a,0),Vector2(x+74*a,size.y),Vector2(x-60*a,size.y)]),Color(1.0,0.91,0.68,a*0.79))
 		Kind.FLOWER: plant(size*Vector2(0.5,0.93),variant%6,variant/6,1.0)
 		Kind.GARDEN: insects()
+		Kind.DROPS:
+			for i in 12:
+				var p:=Vector2(size.x*(i+0.25)/12+sin(i+t)*1.3,size.y*fposmod(t*0.21+i*0.618,1.0))
+				draw_line(p-Vector2(0,19),p,Color(0.81,0.93,1.0,0.18),2,true)
+				draw_circle(p,3,Color(0.87,0.94,1.0,0.47),true,-1,true)
 		Kind.LIGHT:
 			var wash := Color("#ffc36f").lerp(Color("#fff2dd"),minf(1,light)).lerp(Color("#593471"),maxf(0,light-1))
 			wash.a = 0.09 - 0.07*minf(1,light) + 0.17*maxf(0,light-1)
 			draw_rect(Rect2(Vector2.ZERO,size),wash)
+			if light>1.0:
+				for ring in 9:
+					draw_circle(size*Vector2(0.13,0.51),24+ring*16+3*sin(t*4.7),Color(1.0,0.65,0.13,(light-1)*0.024))
 			for i in 16:
 				var p := Vector2(fposmod(i*0.387 + 0.028*sin(t+i),1.0), fposmod(i*0.67-t*0.025,1.0))*size
 				var c := Color(1,0.89,0.57,0.31+0.29*sin(2*t+i))
@@ -72,6 +104,11 @@ func _draw() -> void:
 			var x := minf(1,t/2.2)
 			var pos := Vector2(size.x*(0.1+0.73*x),size.y-57-absf(sin(PI*x*3))*size.y*0.37*(1-x))
 			draw_set_transform(pos,t*6,Vector2.ONE)
+			if variant==0:
+				var sheet:=preload("res://assets/pets50.png")
+				var unit:=sheet.get_size()/4
+				draw_texture_rect_region(sheet,Rect2(-39,-39,78,78),Rect2(unit*Vector2(3,2),unit).grow(-5))
+				return
 			draw_circle(Vector2.ZERO,29,DARK)
 			draw_circle(Vector2.ZERO,26,[Color("#c84244"),Color("#978789"),BRASS][variant])
 			if variant==1:
@@ -91,38 +128,14 @@ func walk() -> void:
 	var x := lerpf(124,size.x-124,f)
 	var dir := 1 if cycle<9 else -1
 	if dir == -1: x = size.x-x
-	var stride := t*7.2 if f<1.0 else 0.0
-	var y := size.y-36
-	var base := Vector2(x,y)
-	draw_set_transform(base,0,Vector2(dir,1))
-	for j in 2:
-		var tail := PackedVector2Array()
-		for i in 18:
-			var a := i/17.0
-			tail.append(Vector2(-36-42*sin(a*2.35)+10*a*sin(t*2+a),-36-a*63))
-		draw_polyline(tail,DARK if j==0 else FUR,15 if j==0 else 11,true)
-	for j in 4:
-		var phase := stride+j*PI/2
-		var hip := Vector2(-30 if j<2 else 29,-32)
-		var paw := hip+Vector2(cos(phase)*11,29-minf(1,maxf(0,sin(phase)))*9)
-		draw_line(hip,paw,Color("#a3451c") if j%2==0 else FUR,14,true)
-		draw_circle(paw,7,CREAM)
-	draw_set_transform(base+Vector2(0,-39+2*sin(2*stride)),0,Vector2(dir*1.72,1))
-	draw_circle(Vector2.ZERO,29,DARK)
-	draw_circle(Vector2.ZERO,27,FUR)
-	draw_set_transform(base+Vector2(40*dir,-62+2*sin(2*stride)),0,Vector2(dir,1))
-	for j in [-1,1]:
-		var ear := PackedVector2Array([Vector2(j*29,-6),Vector2(j*24,-43),Vector2(j*7,-24)])
-		draw_colored_polygon(ear,FUR)
-		draw_polyline(ear,DARK,3,true)
-	draw_circle(Vector2.ZERO,31,DARK)
-	draw_circle(Vector2.ZERO,28,FUR)
-	for j in [-1,1]:
-		draw_circle(Vector2(j*11+4,-3),4,DARK)
-		draw_circle(Vector2(j*6+5,9),9,CREAM)
-	draw_circle(Vector2(5,5),4,DARK)
-	draw_line(Vector2(-18,26),Vector2(17,26),[Color("#20695b"),Color("#ffb427"),Color("#7dbdf6"),Color("#bb73f9")][variant%4],8,true)
-	draw_circle(Vector2(8,31),9 if variant>=4 else 5,BRASS)
+	var step:=int(t*8)%4 if f<1.0 else 0
+	var sheet:=preload("res://assets/pets50.png")
+	var tile:=sheet.get_size()/4
+	draw_set_transform(Vector2(x,size.y-90),0,Vector2(dir,1))
+	draw_texture_rect_region(sheet,Rect2(-91,-91,182,182),Rect2(Vector2(tile.x*step,0),tile).grow(-5))
+	if variant%4!=0:
+		draw_circle(Vector2(50,13),7,[BRASS,BRASS,Color("#8ce6ff"),Color("#c79cff")][variant%4],true,-1,true)
+	if variant>=4: draw_circle(Vector2(50,13),11,BRASS,false,2,true)
 
 func reader() -> void:
 	# Маленькие портреты пассажиров библиобуса.

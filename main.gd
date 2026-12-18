@@ -3,6 +3,7 @@ extends Control
 const Motion = preload("res://living_scene.gd")
 var illumination: Control
 var profiles := preload("res://profiles.gd").new()
+var annals:=preload("res://annals.gd").new()
 var atlas := preload("res://atlas_panel.gd").new()
 var last_screen := ""
 var last_book := -1
@@ -70,6 +71,8 @@ func _ready() -> void:
 	sound.update(story)
 	resized.connect(render)
 	render()
+	if atlas.mode==atlas.Page.TITLE and story.legacy.options[2] and story.world.quality and not story.world.battery:
+		page.add_child(Motion.new(Motion.Kind.INTRO,Rect2(Vector2.ZERO,size)))
 
 func box(parent: Control, rect: Rect2, color: Color, radius := 0, border := Color.TRANSPARENT, shadow := 0) -> Panel:
 	var panel := Panel.new()
@@ -94,6 +97,8 @@ func caption(parent: Control, rect: Rect2, value: String, points: int, color: Co
 	var label := Label.new()
 	if serif:
 		label.add_theme_font_override("font", SERIF)
+	if not serif and points>=22:
+		points+=2*(story.legacy.options[0]-1)
 	label.add_theme_font_size_override("font_size", points)
 	label.add_theme_color_override("font_color", color)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -103,6 +108,10 @@ func caption(parent: Control, rect: Rect2, value: String, points: int, color: Co
 	label.position = rect.position
 	label.size = rect.size
 	label.text = value
+	if story.legacy.options[0]==2 and not serif:
+		while points>20 and label.get_minimum_size().y>rect.size.y:
+			points-=1
+			label.add_theme_font_size_override("font_size",points)
 	return label
 
 func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> void:
@@ -126,8 +135,9 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		render()
 		if before != after and atlas.mode==atlas.Page.CLOSED:
 			honors.notify_gain(self, Story.report(before), Story.report(after))
-		if before.stage == Stage.REQUEST and story.stage == Stage.THANKS and atlas.mode==atlas.Page.CLOSED:
+		if before.stage == Stage.REQUEST and story.stage == Stage.THANKS and atlas.mode==atlas.Page.CLOSED and not annals.opened:
 			celebrate()
+			if story.legacy.options[1]: hand_over()
 	)
 	for state in ["hover", "pressed", "hover_pressed"]:
 		var overlay := StyleBoxFlat.new()
@@ -230,8 +240,8 @@ func render() -> void:
 	Engine.max_fps = 30 if story.world.battery else 60
 	var resting := atlas.mode==atlas.Page.REST
 	sound.ambience(story,resting)
-	var screen := str([atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
-	if screen!=last_screen and last_screen and story.world.quality and not story.world.battery:
+	var screen := str([annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
+	if screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
 		var tween := page.create_tween().set_parallel()
 		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
 		if last_book!=story.selected or atlas.mode==atlas.Page.BOOKS:
@@ -240,6 +250,10 @@ func render() -> void:
 		sound.plank.play()
 	last_book=story.selected
 	last_screen=screen
+	if annals.opened:
+		sound.listen(-1)
+		annals.draw(self,top,bottom)
+		return
 	if atlas.mode!=atlas.Page.CLOSED:
 		sound.listen(story.sky if resting and story.effects else -1)
 		atlas.draw(self,top,bottom)
@@ -323,14 +337,18 @@ func render() -> void:
 			HallFloor.lay(self, Catalog.DECOR[story.item_index(7)].image, art, frame, scene == 3)
 		draw_room(w, desk, count)
 	else:
-		picture(art, Rect2(0, 0, w, desk + 26))
+		var current:=picture(art, Rect2(0, 0, w, desk + 26))
+		if story.stage==Stage.REQUEST and not settings and not pause and not window and story.legacy.options[2] and story.line==Story.Line.REQUEST and story.selected<0:
+			current.create_tween().tween_property(current,"modulate:a",1.0,0.36).from(0.52)
+		if story.legacy.options[3] and not settings and not window and story.sky==0 and not ending and not pause and not cat_scene:
+			page.add_child(Motion.new(Motion.Kind.DROPS,Rect2(w*0.30,0,w*0.4,desk*0.39)))
 	if story.world.quality and not settings and not seasonal and not window and not cat_scene and not ending and not friends.opened and not mail.opened:
-		if story.mood==Story.Mood.HAPPY and scene in preload("res://expression.gd").EYES:
+		if story.legacy.options[4] and story.mood==Story.Mood.HAPPY and scene in preload("res://expression.gd").EYES:
 			page.add_child(preload("res://expression.gd").new(scene,art,Vector2(w,desk+26),int(story.stage==Stage.THANKS)))
 		var previous: float = illumination.light if is_instance_valid(illumination) else float(story.visitor)
 		illumination = Motion.new(Motion.Kind.LIGHT,Rect2(0,0,w,desk),story.visitor,previous)
 		page.add_child(illumination)
-	if seasonal or yard.opened:
+	if story.legacy.options[3] and (seasonal or yard.opened):
 		var frame := Rect2(0, 0, w, desk)
 		if season < 2:
 			page.add_child(SeasonEffect.new(season, frame))
@@ -339,7 +357,7 @@ func render() -> void:
 			page.add_child(WeatherEffect.new(kind, Rect2(w * 0.28, 0, w * 0.42, desk * 0.64)))
 	if panorama and story.sky!=Weather.Condition.LEAVES:
 		ornament(atlas.prop(7),Rect2(w-223,desk-189,201,201))
-	if panorama:
+	if story.legacy.options[3] and panorama:
 		# Область стекла с учётом обрезки иллюстрации по высоте или ширине.
 		var frame := Vector2(w, desk + 26)
 		var drawn := art.get_size() * maxf(w / art.get_width(), frame.y / art.get_height())
@@ -449,6 +467,8 @@ func render() -> void:
 		return
 
 	honors.counter(self, w, desk)
+	if story.legacy.displayed>=0:
+		ornament(annals.art(44+story.legacy.displayed),Rect2(184,desk-114,107,105))
 	if story.life.garland >= 0:
 		ornament(Seasons.art(story.life.garland,true),Rect2(w-258,18,94,94))
 	var friend_id := Friends.PORTRAITS.find(story.reader.portrait)
@@ -528,7 +548,26 @@ func draw_ledge(w: float, shelf: float) -> void:
 	box(page, Rect2(0, shelf, w, 8), Color("#e09854"))
 	box(page, Rect2(0, shelf + 19, w, 3), Color("#914b2c"))
 
+func hand_over() -> void:
+	var book:=story.book(story.last_try)
+	var from:=Vector2(size.x/2+(story.last_try-1)*224-100,size.y-550)
+	draw_book(book,from,true,Callable())
+	var volume:=page.get_child(-1) as Control
+	var tween:=volume.create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	tween.tween_property(volume,"position",Vector2(size.x/2-39,215),0.66)
+	tween.tween_property(volume,"scale",Vector2.ONE*0.41,0.66)
+	tween.tween_property(volume,"modulate:a",0.0,0.25).set_delay(0.42)
+	tween.chain().tween_callback(volume.queue_free)
+
 func finish_visit() -> void:
+	if story.legacy.options[2] and story.world.quality:
+		var leaving:=picture(illustration(story.reader.portrait),Rect2(0,0,size.x,463+(size.y-1280)*0.62))
+		leaving.reparent(self)
+		leaving.z_index=3
+		var tween:=leaving.create_tween().set_parallel()
+		tween.tween_property(leaving,"position:x",-size.x*0.14,0.30)
+		tween.tween_property(leaving,"modulate:a",0.0,0.30)
+		tween.chain().tween_callback(leaving.queue_free)
 	story.advance()
 	misses.clear()
 	if story.stage == Stage.REQUEST and story.hiding_place < 0:
@@ -901,6 +940,7 @@ func restart() -> void:
 	confirming_reset = false
 	var previous := story
 	story = Story.new()
+	story.legacy.options=previous.legacy.options.duplicate()
 	story.world.library=previous.world.library
 	story.world.avatar=previous.world.avatar
 	story.world.quality=previous.world.quality
@@ -917,7 +957,9 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if atlas.mode==atlas.Page.TITLE:
+		if annals.opened:
+			annals.back()
+		elif atlas.mode==atlas.Page.TITLE:
 			get_tree().quit()
 			return
 		elif atlas.mode!=atlas.Page.CLOSED:
