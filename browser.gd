@@ -1,0 +1,56 @@
+extends RefCounted
+
+# Keep the callbacks alive for the lifetime of the game.
+var api
+var pause_callback
+var code_callback
+var recipient: Callable
+
+func attach(ui) -> void:
+	api = JavaScriptBridge.get_interface("Library")
+	pause_callback = JavaScriptBridge.create_callback(_pause.bind(ui))
+	code_callback = JavaScriptBridge.create_callback(_receive.bind(ui))
+	api.connectGame(pause_callback, code_callback)
+
+func _pause(args: Array, ui) -> void:
+	ui.get_tree().paused = args[0]
+	AudioServer.set_bus_mute(0, args[0])
+
+func ask(label: String, callback: Callable) -> void:
+	recipient = callback
+	api.codes(label, "")
+
+func _receive(args: Array, ui) -> void:
+	if not recipient.is_valid(): return
+	var target := recipient
+	recipient = Callable()
+	target.call(str(args[0]).strip_edges())
+	ui.persist()
+	ui.render()
+
+func update(ui) -> void:
+	var s = ui.story
+	var atlas = ui.atlas
+	var playing: bool = atlas.mode not in [atlas.Page.TITLE, atlas.Page.MENU, atlas.Page.PROFILE, atlas.Page.SLOTS, atlas.Page.OPTIONS] and not ui.settings
+	var topic := "У стойки"
+	var tip := "Выберите обложку, чтобы заглянуть в книгу. Перед выдачей можно сменить выбор."
+	if ui.hearth.opened or ui.heritage.opened or ui.annals.opened:
+		playing = not (ui.annals.opened and ui.annals.screen in [ui.annals.Screen.SETTINGS, ui.annals.Screen.TRANSFER])
+		topic = "Из дневника"
+		tip = "Загляните в каталог. В каждом томе можно оставить записку для следующего читателя."
+	elif not playing:
+		topic = "Между полок"
+		tip = "За смену приходят три читателя. Подберите каждому книгу, и вечером сможете украсить зал."
+	elif s.stage == s.Stage.THANKS:
+		topic = "Книга выдана"
+		tip = "При следующей встрече читатель вспомнит вашу рекомендацию."
+	elif s.stage != s.Stage.REQUEST:
+		topic = "После смены"
+		tip = "Загляните в «Мой день». В оранжерее вас ждут цветы, а в издательстве можно выпустить свою книгу."
+	elif s.selected >= 0:
+		topic = "Просьба читателя"
+		tip = s.reader.request
+	elif s.line == s.Line.FEEDBACK:
+		topic = "Ещё одна попытка"
+		tip = "Вернитесь к просьбе или задайте вопрос. За ошибку звёзды не снимаются."
+	api.update(playing, s.Seasons.NAMES[s.season], s.week, s.day, s.issued, s.world.volumes, topic, tip)

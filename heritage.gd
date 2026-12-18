@@ -583,7 +583,7 @@ func life() -> void:
 	if exporting:
 		line(93,92,"Между полок · %d/%d" % [memo+1,all.size()],true,23)
 		return
-	row(61,"Сохранить книгу",save_all)
+	row(61,"Посмотреть страницу" if ui.browser else "Сохранить книгу",save_all)
 	line(150,53,note,true,20)
 	arrows(all.size(),memo,205)
 
@@ -593,7 +593,7 @@ func save_all() -> void:
 	var start:=memo
 	var total:=memories().size()
 	var count:=0
-	for i in total:
+	for i in ([start] if ui.browser else range(total)):
 		memo=i
 		ui.render()
 		await RenderingServer.frame_post_draw
@@ -605,5 +605,5 @@ func save_all() -> void:
 		count+=1
 	exporting=false
 	memo=start
-	note="Сохранено страниц PNG · %d/%d" % [count,total]
+	note="" if ui.browser else "Сохранено страниц PNG · %d/%d" % [count,total]
 	if is_instance_valid(ui): ui.render()

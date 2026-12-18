@@ -34,6 +34,7 @@ static func install(ui,s) -> bool:
 	if not s or not s.valid(s.snapshot()): return false
 	if not ui.profiles.protected_file and ui.story.save(ui.save_path+".before-import")!=OK: return false
 	if s.save(ui.save_path)!=OK: return false
+	ui.profiles.mirror(ui, ui.save_path)
 	ui.story=s
 	ui.profiles.protected_file=false
 	ui.save_warning=""
@@ -44,6 +45,9 @@ static func install(ui,s) -> bool:
 	return true
 
 static func image_to_gallery(frame:Image) -> String:
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("Library").picture(Marshalls.raw_to_base64(frame.save_png_to_buffer()))
+		return "Снимок готов"
 	var folder:="user://photos"
 	var name:="Library-%d-%d.png" % [int(Time.get_unix_time_from_system()),Time.get_ticks_msec()]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))

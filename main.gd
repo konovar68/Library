@@ -65,7 +65,12 @@ var collection_open := false
 var sound := preload("res://sound.gd").new()
 var save_warning := ""
 var arrival := Timer.new()
+var browser
+
 func _ready() -> void:
+	if OS.has_feature("web"):
+		browser = preload("res://browser.gd").new()
+		browser.attach(self)
 	profiles.open(self)
 	add_child(arrival)
 	arrival.one_shot = true
@@ -77,6 +82,10 @@ func _ready() -> void:
 	render()
 	if atlas.mode==atlas.Page.TITLE and story.legacy.options[2] and story.world.quality and not story.world.battery:
 		page.add_child(Motion.new(Motion.Kind.INTRO,Rect2(Vector2.ZERO,size)))
+
+	if browser:
+		await RenderingServer.frame_post_draw
+		browser.api.firstFrame()
 
 func box(parent: Control, rect: Rect2, color: Color, radius := 0, border := Color.TRANSPARENT, shadow := 0) -> Panel:
 	var panel := Panel.new()
@@ -221,6 +230,7 @@ func picture(texture: Texture2D, rect: Rect2) -> TextureRect:
 	return image
 
 func render() -> void:
+	if browser: browser.update(self)
 	if page:
 		remove_child(page)
 		page.queue_free()
@@ -980,6 +990,7 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if browser and atlas.mode == atlas.Page.TITLE: return
 		if hearth.opened:
 			hearth.back()
 		elif heritage.opened:
@@ -1049,6 +1060,8 @@ func _notification(what: int) -> void:
 			deselect()
 			sound.update(story, true)
 			persist()
+		elif browser:
+			atlas.open_menu()
 		else:
 			get_tree().quit()
 		render()

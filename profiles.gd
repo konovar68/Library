@@ -10,6 +10,11 @@ func path(i:int) -> String:
 
 func open(ui) -> void:
 	base = ui.save_path
+	if ui.browser:
+		for i in 3:
+			for suffix in ["", ".copy"]:
+				restore_browser(ui, path(i) + suffix)
+		restore_browser(ui, base + ".profiles")
 	var config := ConfigFile.new()
 	if FileAccess.file_exists(base+".profiles") and config.load(base+".profiles")==OK:
 		var id = config.get_value("game","slot",0)
@@ -37,9 +42,12 @@ func load_slot(ui,i:int) -> void:
 	protected_file = false
 	var config := ConfigFile.new()
 	config.set_value("game","slot",active)
-	config.save(base+".profiles")
+	if config.save(base+".profiles") == OK:
+		mirror(ui, base+".profiles")
 	if recovered:
-		if fresh.save(name)==OK: ui.save_warning = "Восстановлено из копии"
+		if fresh.save(name)==OK:
+			mirror(ui, name)
+			ui.save_warning = "Восстановлено из копии"
 		else: protected_file = true
 	else: save(ui)
 
@@ -52,8 +60,25 @@ func save(ui) -> void:
 			DirAccess.rename_absolute(tmp,ProjectSettings.globalize_path(target+".auto"))
 	ui.save_warning = "" if ui.story.save(target)==OK else "Не удалось сохранить игру"
 
+	if ui.save_warning.is_empty(): mirror(ui, target)
+
+func mirror(ui, target: String) -> void:
+	if not ui.browser: return
+	if not ui.browser.api.write(target, FileAccess.get_file_as_string(target)) and not OS.is_userfs_persistent():
+		ui.save_warning = "Сохранения недоступны в этом браузере"
+
+func restore_browser(ui, target: String) -> void:
+	var text: String = ui.browser.api.read(target)
+	if text.is_empty(): return
+	var file := FileAccess.open(target, FileAccess.WRITE)
+	if file:
+		file.store_string(text)
+		file.close()
+
 func backup(ui) -> String:
-	return "Копия сохранена" if ui.story.save(ui.save_path+".copy")==OK else "Ошибка записи"
+	if ui.story.save(ui.save_path+".copy") != OK: return "Ошибка записи"
+	mirror(ui, ui.save_path+".copy")
+	return "Копия сохранена"
 
 func recover(ui) -> String:
 	var fresh := Story.new()

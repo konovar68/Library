@@ -539,7 +539,7 @@ func album(ui,l:L,y:float) -> void:
 		if index>=8 and index<=16: subtitle=A.DREAMS[index-8][3+(-l.dreams[index-8]-2)]
 		line(ui,y-258,101,data[0]+" · День "+str(l.photos[index]),26,true)
 		line(ui,y-134,213,subtitle,26)
-		row(ui,y+119,"Сохранить PNG",save_photo.bind(ui))
+		row(ui,y+119,"Посмотреть снимок" if ui.browser else "Сохранить PNG",save_photo.bind(ui))
 		line(ui,y+217,88,note,22,true)
 
 func view(l:L,i:int) -> void:
@@ -571,17 +571,29 @@ func transfer(ui,y:float) -> void:
 		line(ui,y-227,265,"Заменить текущий профиль библиотекой «%s»?\nПройдено смен · %d" % [incoming.world.library,incoming.shifts],27)
 		row(ui,y+125,"Подтвердить замену",apply_save.bind(ui),RED)
 		return
+	if ui.browser:
+		line(ui,y-264,200,"Код переносит весь профиль. Храните его у себя и не публикуйте. Перед заменой сделайте копию.",26)
+		row(ui,y-31,"Показать код",export_save.bind(ui))
+		row(ui,y+79,"Ввести код",ui.browser.ask.bind("Код профиля",decode_save),BLUE)
+		line(ui,y+181,119,note,23,true)
+		return
 	line(ui,y-264,200,"На старом телефоне скопируйте код и передайте его себе. На новом скопируйте код и нажмите «Импорт».",26)
 	row(ui,y-31,"Экспорт в буфер",export_save.bind(ui))
 	row(ui,y+79,"Импорт из буфера",read_save,BLUE)
 	line(ui,y+181,119,note if note else "Перед заменой сделайте копию в профиле.",23,true)
 
 func export_save(ui) -> void:
+	if ui.browser:
+		ui.browser.api.codes("Личный код профиля", K.encode(ui.story))
+		return
 	DisplayServer.clipboard_set(K.encode(ui.story))
 	note="Код профиля скопирован"
 
 func read_save() -> void:
-	incoming=K.decode(DisplayServer.clipboard_get())
+	decode_save(DisplayServer.clipboard_get())
+
+func decode_save(code: String) -> void:
+	incoming=K.decode(code)
 	if not incoming: note="Код не распознан. Профиль без изменений."
 
 func apply_save(ui) -> void:

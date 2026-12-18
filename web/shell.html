@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Между полок</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="library.css">
+  <script src="/sdk.js"></script>
+</head>
+<body>
+  <aside id="ledger" class="panel">
+    <strong id="season"></strong>
+    <p id="date"></p>
+    <div id="stamps" aria-label="Выдано за смену"></div>
+    <span id="books"></span>
+  </aside>
+  <canvas id="canvas" tabindex="0" aria-label="Между полок"></canvas>
+  <aside id="help" class="panel">
+    <strong id="topic"></strong>
+    <p id="tip"></p>
+    <button id="pause">Пауза</button>
+  </aside>
+  <div id="loading" class="shade">
+    <section class="panel">
+      <strong>Между полок</strong>
+      <p id="message" role="status">Открываем библиотеку…</p>
+      <progress id="progress"></progress>
+      <button id="retry" hidden>Попробовать снова</button>
+    </section>
+  </div>
+  <div id="break" class="shade" hidden>
+    <section class="panel">
+      <strong>Перерыв</strong>
+      <p>Оставим закладку на этой странице.</p>
+      <button id="resume">Продолжить</button>
+    </section>
+  </div>
+  <dialog id="exchange" class="panel">
+    <form method="dialog">
+      <strong id="label"></strong>
+      <textarea id="code" spellcheck="false" aria-labelledby="label"></textarea>
+      <img id="photo" alt="Открытка из библиотеки" hidden>
+      <button id="submit" value="ok">Принять</button>
+      <button value="close">Закрыть</button>
+    </form>
+  </dialog>
+  <script src="$GODOT_URL"></script>
+  <script src="library.js"></script>
+  <script>Library.start($GODOT_CONFIG);</script>
+</body>
+</html>

@@ -650,7 +650,7 @@ func camera() -> void:
 	pair(-150,1,"Следующая ›",set.bind("tab",(tab+1)%total))
 	row(-47,"Добавить себя"+(" ✓" if outfit else ""),set.bind("outfit",not outfit),BLUE)
 	pair(63,0,"Скрыть меню",set.bind("clean_view",true))
-	pair(63,1,"Снимок PNG",photo)
+	pair(63,1,"Снимок" if ui.browser else "Снимок PNG",photo)
 	line(169,115,note if note else "Коснитесь экрана, чтобы вернуть управление.",false,22)
 
 func photo() -> void:
@@ -669,8 +669,8 @@ func letters() -> void:
 		return
 	if tab==1:
 		line(-251,183,"Для обмена скопируйте код и передайте его другу. В коде только номер тома и две выбранные фразы.",false,25)
-		row(-47,"Скопировать код",send_code)
-		row(59,"Принять из буфера",receive_code,BLUE)
+		row(-47,"Показать код" if ui.browser else "Скопировать код",send_code)
+		row(59,"Ввести код" if ui.browser else "Принять из буфера",receive_code,BLUE)
 		line(162,122,note if note else "Полученная записка появится в своём томе.",true,22)
 		return
 	if tab==2:
@@ -700,12 +700,21 @@ func select_note(i:int) -> void:
 	note=""
 
 func send_code() -> void:
+	if ui.browser:
+		ui.browser.api.codes("Код записки", H.letter(book,a,b))
+		h.sent+=1
+		return
 	DisplayServer.clipboard_set(H.letter(book,a,b))
 	h.sent+=1
 	note="Код скопирован"
 
 func receive_code() -> void:
-	var code:=DisplayServer.clipboard_get().strip_edges()
+	if ui.browser:
+		ui.browser.ask("Код записки", accept_letter)
+		return
+	accept_letter(DisplayServer.clipboard_get().strip_edges())
+
+func accept_letter(code: String) -> void:
 	if h.accept(code):
 		select_note(h.received.keys().find(code.substr(4,3).to_int()))
 	else: note="Код не распознан или записка уже здесь."
