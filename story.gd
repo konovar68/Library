@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Life = preload("res://life.gd")
 const Catalog = preload("res://catalog.gd")
 const Schedule = preload("res://schedule.gd")
 const Night = preload("res://night.gd")
@@ -25,6 +26,7 @@ const PAID := [Stage.HALL, Stage.MORNING, Stage.MEMORY, Stage.FINAL, Stage.GALLE
 enum Mood { HAPPY, SURPRISED, DISAPPOINTED }
 enum Line { REQUEST, HINT, FEEDBACK }
 
+var life := Life.new()
 var order := Schedule.generate()
 var restoration := Restoration.new()
 var afterword := Afterword.new()
@@ -37,7 +39,7 @@ var rooms := Rooms.new()
 var shifts: int:
 	get: return (week - 1) * DAYS + day - 1 + int(stage in PAID)
 var extra_funds: int:
-	get: return staff.earnings - Apartment.cost(home.purchases)
+	get: return staff.earnings - Apartment.cost(home.purchases) - Life.spent(life.floors)
 var savings: int:
 	get: return Rooms.balance(shifts, rooms.progress) + extra_funds
 var weather := Weather.new()
@@ -280,7 +282,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 21, "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 22, "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -376,6 +378,9 @@ func restore(path: String) -> bool:
 		data.music_level = 5
 		data.effects_level = 5
 		data.afterword = Afterword.new().snapshot()
+	if data.get("version") == 21:
+		data.version = 22
+		data.life = Life.new().snapshot()
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -384,6 +389,7 @@ func restore(path: String) -> bool:
 	letters = data.letters
 	rooms.progress = data.rooms.progress
 	rooms.today = data.rooms.today
+	life.restore(data.life)
 	mystery.restore(data.mystery)
 	afterword.restore(data.afterword)
 	music_level = data.music_level
@@ -421,7 +427,7 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
+		if field not in ["life", "afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
 		return false
@@ -441,7 +447,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 21 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 22 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if not Afterword.valid(data.get("afterword"), data.mystery.endings):
 		return false
@@ -468,7 +474,9 @@ func valid(data: Dictionary) -> bool:
 		return false
 	if not Apartment.valid(data.get("home")):
 		return false
-	var extra: int = data.staff.earnings - Apartment.cost(data.home.purchases)
+	if not Life.valid(data.get("life"), (data.week - 1) * DAYS + data.day - 1, completed_shifts):
+		return false
+	var extra: int = data.staff.earnings - Apartment.cost(data.home.purchases) - Life.spent(data.life.floors)
 	if not Rooms.valid(data.get("rooms"), completed_shifts, extra) or not Garden.valid(data.get("garden"), completed_shifts):
 		return false
 	if data.staff.jobs[Staff.Worker.BARISTA] >= 0 and data.rooms.progress[Cafe.ROOM] < 0:

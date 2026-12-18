@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/moon_desk.png-38fd2d1a62dd111e323fc1e1cd9b340
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.93
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/story_guests.png-b15a523b914bcdb0fc39cec6ea77
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.93
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

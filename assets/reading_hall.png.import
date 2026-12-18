@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/reading_hall.png-1d5a8c9ce1f2578d9898ae50c4da
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.92
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

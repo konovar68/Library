@@ -44,7 +44,7 @@ func capture(id: String) -> void:
 			await create_timer(0.9).timeout
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(shots + id + ".png") == OK, "screenshot")
-	if game.guide.mode != game.guide.Mode.CLOSED or game.campaign.opened or game.apartment.opened or game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
+	if game.bulletin.opened or game.guide.mode != game.guide.Mode.CLOSED or game.campaign.opened or game.apartment.opened or game.walk.opened or game.honors.opened or game.expansion.opened or game.mail.opened or game.exhibition.opened or game.readings.opened:
 		var labels: Array = game.page.find_children("*", "Label", true, false)
 		for i in labels.size():
 			var rect: Rect2 = labels[i].get_global_rect()
@@ -432,7 +432,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 21
+	old.version = 22
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1594,6 +1594,197 @@ func next_day(s) -> void:
 	if s.stage == Stage.FINAL:
 		s.next_week()
 
+func pass_shift(s: Story) -> void:
+	for i in 3:
+		s.choose(s.reader.options.find(s.reader.answer))
+		s.give()
+		s.advance()
+		s.skip_search()
+	s.preview(0)
+	s.buy()
+	next_day(s)
+
+func check_life() -> void:
+	var s := Story.new()
+	var old := s.snapshot()
+	old.erase("life")
+	old.version = 21
+	var file := ConfigFile.new()
+	file.set_value("game","shift",old)
+	file.save(save_path)
+	launch()
+	check(game.story.snapshot() == s.snapshot(), "upgrade from 0.22")
+	for field in s.life.snapshot():
+		var corrupt := s.snapshot()
+		corrupt.life[field] = null
+		check(not s.valid(corrupt), "invalid life " + field)
+	for day in 7:
+		s.life.decide(s,1)
+		s.life.decide(s,0)
+		check(s.life.decision == 1 and Story.Life.bits(s.life.seen) == day+1, "unique event and one decision")
+		pass_shift(s)
+	check(s.valid(s.snapshot()), "event week saved")
+	press("Меню")
+	await capture("Menu30")
+	press("Афиша")
+	await capture("Bulletin")
+	press("Репутация")
+	await capture("Newspaper")
+	press("К афише")
+	press("Сегодня")
+	const n = Story.Life.News
+	var event := Story.Life.event_id(game.story)
+	await capture("Today")
+	press(n.EVENTS[event][3])
+	await capture("Decided")
+	press("К афише")
+	press("Судьбы")
+	await capture("Neighbors")
+	for i in 6:
+		var task: Array = n.LIVES[i]
+		press(task[0])
+		press(Catalog.BOOKS[task[2][(task[3]+1)%3]].title)
+		check(game.story.life.people[i] == -1, "wrong choice")
+		press(Catalog.BOOKS[task[2][task[3]]].title)
+		check(game.story.life.people[i] == 0, "delivered")
+		press("Назад")
+	press("К афише")
+	press("Питомцы")
+	await capture("PetCare")
+	press("Снежок")
+	await capture("LockedPet")
+	press("Рыжик")
+	for i in 3:
+		press(Story.Life.PETS[i])
+		for word in [["Паштет","Клубок","Подушка"],["Корм","Мышка","Корзинка"],["Сено","Мячик","Домик"]][i]:
+			press(word)
+			press(word + " ✓")
+		await capture("Happy%d" % i)
+	check(game.story.life.hearts == 9, "no double care")
+	press("К афише")
+	press("Поставки")
+	await capture("Delivery")
+	press("Дуб")
+	press("Ель")
+	await capture("RareFind")
+	press("Назад")
+	press("К афише")
+	press("Моя книга")
+	press("Написать книгу")
+	var edit = game.page.get_node("BookTitle")
+	edit.text = "Ключ от звёздной башни"
+	edit.text_changed.emit(edit.text)
+	press("Жанр · Сказка")
+	press("Обложка · 1/3")
+	press("Финал · Чудо")
+	await capture("Writer")
+	press("Издать книгу")
+	await capture("Published")
+	press("Назад")
+	press("К афише")
+	reload_game()
+	check(game.story.life.books[0].title == "Ключ от звёздной башни", "title persisted")
+	press("Меню")
+	press("Афиша")
+	press("Порталы")
+	press(n.WORLDS[0][0])
+	await capture("LockedGate")
+	press("К библиобусу")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await capture("Bus")
+	for i in 3:
+		press(n.STOPS[i])
+		for j in 3:
+			var task: Array = n.ROUTES[i][j]
+			if j == 0: await capture("Stop%d" % i)
+			press(Catalog.BOOKS[task[1][task[2]]].title)
+		press("Войти в портал")
+		await capture("Portal%d" % i)
+		for j in 2:
+			press(n.WORLDS[i][j+2])
+			await capture("Relic%d%d" % [i,j])
+			press("Назад")
+		press("Назад")
+		press("К афише")
+		press("Библиобус")
+	check(game.story.life.magic == 63, "six relics")
+	press("К афише")
+	press("Этажи")
+	press("Балкон")
+	await capture("NoMoney")
+	press("Назад")
+	press("К афише")
+	press("Праздники")
+	press("Зима")
+	await capture("LaterFest")
+	for day in 22:
+		if day % 7 == 0:
+			var i := day / 7
+			press(Seasons.NAMES[i])
+			var fest: Array = n.FESTS[i]
+			await capture("Festival%d" % i)
+			press(Catalog.BOOKS[fest[2][fest[3]]].title)
+			press("Украсить стойку")
+		pass_shift(game.story)
+		game.persist()
+		reload_game()
+		press("Меню")
+		press("Афиша")
+		if day < 5:
+			press("Поставки")
+			var parcel: Array = n.PARCELS[day+1]
+			press(parcel[2][parcel[3]])
+			press("Назад")
+			press("К афише")
+		press("Праздники")
+	press("К афише")
+	check(game.story.life.festivals == 15 and game.story.life.deliveries == 6, "all holidays, parcels")
+	press("Судьбы")
+	for i in 6:
+		press(n.LIVES[i][0])
+		if i == 0: await capture("Invitation")
+		press("Пойти в гости")
+		if i == 0: await capture("VisitSonya")
+		press("Назад")
+	press("К афише")
+	press("Моя книга")
+	press("Ключ от звёздной башни")
+	await capture("Review")
+	press("Назад")
+	press("К афише")
+	press("Этажи")
+	await capture("Floors")
+	var funds: int = game.story.savings
+	for i in 5:
+		press(Story.Life.FLOORS[i])
+		if i > 0: press("Открыть помещение")
+		for j in [2,0,1,3,4,5]:
+			press(Story.Life.ITEMS[j])
+			var surface: Control = game.page.get_node("FloorSpace")
+			var at := Vector2([0.24,0.52,0.5,0.77,0.38,0.62][j],[0.83,0.9,0.97,0.81,0.76,0.74][j])
+			for down in [true,false]:
+				var e := InputEventMouseButton.new()
+				e.button_index = MOUSE_BUTTON_LEFT
+				e.pressed = down
+				e.position = surface.get_global_rect().size * at
+				root.push_input(e,true)
+			check(game.page.has_node("Placed%d"%j),"placed by touch")
+		await capture("Loft%d" % i)
+		press("Убрать предмет")
+		press("Назад")
+	check(game.story.savings == funds-22,"exact floor cost")
+	reload_game()
+	press("Меню")
+	press("Домой")
+	press("Почитать")
+	press("‹")
+	await capture("HomeAuthor")
+	press("В квартиру")
+	press("К меню")
+	press("Продолжить")
+	await capture("Counter30")
+	Story.new().save(save_path)
+
 func check_more_stories() -> void:
 	var s := Story.new()
 	s.choose(1)
@@ -2378,6 +2569,7 @@ func run() -> void:
 	check_friend_progress()
 	check_friend_progress(true)
 	check_town()
+	await check_life()
 	await check_more_stories()
 	await check_campaign()
 	await check_apartment()

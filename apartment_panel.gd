@@ -62,7 +62,7 @@ func pet(ui) -> void:
 func turn(index: int, ui) -> void:
 	preview = -1
 	petted = false
-	page = posmod(index, Home.TALES.size() + ui.story.city.count())
+	page = posmod(index, Home.TALES.size() + ui.story.city.count() + ui.story.life.books.size())
 	if ui.story.effects:
 		ui.sound.pages.play()
 
@@ -203,11 +203,16 @@ func draw_reading(ui, cx: float, cy: float, bottom: float) -> void:
 	for i in City.BOOKS.size():
 		if city.owns(i):
 			library.append([City.BOOKS[i][0], City.BOOKS[i][5]])
+	for entry in ui.story.life.books:
+		library.append([entry.title,preload("res://writer.gd").story(entry)])
 	var source := "Домашняя полка"
 	ui.caption(ui.page, Rect2(cx - 305, cy - 255, 610, 56), "%s · %d/%d" % [source, page + 1, library.size()], 26, ui.TEAL, true)
-	ui.caption(ui.page, Rect2(cx - 305, cy - 195, 610, 71), library[page][0], 33, BRICK, true)
+	ui.caption(ui.page, Rect2(cx - 305, cy - 195, 610, 71), library[page][0], 22 if library[page][0].length() > 19 else 30, BRICK, true)
 	ui.caption(ui.page, Rect2(cx - 286, cy - 122, 572, 279), library[page][1], 28, ui.INK)
-	ui.caption(ui.page, Rect2(cx - 291, cy + 166, 582, 110), "Книги с прогулок появляются здесь.\nСобрано · %d/9" % city.count(), 25, ui.TEAL)
+	var note := "Книги с прогулок появляются здесь.\nСобрано · %d/9" % city.count()
+	if page >= Home.TALES.size() + city.count():
+		note = "Ваша книга · " + str(preload("res://gazette.gd").GENRES[ui.story.life.books[page-Home.TALES.size()-city.count()].genre])
+	ui.caption(ui.page, Rect2(cx - 291, cy + 166, 582, 110), note, 25, ui.TEAL)
 	ui.action_button(cx - 314, bottom, 128, "‹", turn.bind(page - 1, ui))
 	ui.action_button(cx - 167, bottom, 334, "В квартиру", back, true)
 	ui.action_button(cx + 186, bottom, 128, "›", turn.bind(page + 1, ui))

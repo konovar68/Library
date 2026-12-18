@@ -1,5 +1,7 @@
 extends Control
 
+const Motion = preload("res://living_scene.gd")
+var illumination: Control
 const HallFloor = preload("res://hall_floor.gd")
 const Catalog = preload("res://catalog.gd")
 const WEEK = preload("res://assets/week.png")
@@ -18,6 +20,7 @@ const Friends = Story.Friends
 const Town = Night.Town
 var mail := preload("res://letter_panel.gd").new()
 var friends := preload("res://friend_panel.gd").new()
+var bulletin := preload("res://bulletin.gd").new()
 var guide := preload("res://guide_panel.gd").new()
 var campaign := preload("res://mystery_panel.gd").new()
 var apartment := preload("res://apartment_panel.gd").new()
@@ -268,7 +271,9 @@ func render() -> void:
 	if cat_scene:
 		art = Ginger.cat(-1 if hideout else story.hiding_place)
 	var hall := not seasonal and not letter_open and not inside and not window and not cat_scene and not panorama and scene in [3, 4]
-	if guide.mode == guide.Mode.GUIDE:
+	if bulletin.opened:
+		bulletin.stage(self,w,desk)
+	elif guide.mode == guide.Mode.GUIDE:
 		picture(campaign.illustration(0), Rect2(0, 0, w, desk + 2))
 	elif campaign.opened:
 		campaign.stage(self, w, desk)
@@ -301,6 +306,10 @@ func render() -> void:
 		draw_room(w, desk, count)
 	else:
 		picture(art, Rect2(0, 0, w, desk + 26))
+	if not settings and not seasonal and not window and not cat_scene and not ending and not friends.opened and not mail.opened:
+		var previous: float = illumination.light if is_instance_valid(illumination) else float(story.visitor)
+		illumination = Motion.new(Motion.Kind.LIGHT,Rect2(0,0,w,desk),story.visitor,previous)
+		page.add_child(illumination)
 	if seasonal or yard.opened:
 		var frame := Rect2(0, 0, w, desk)
 		if season < 2:
@@ -367,6 +376,9 @@ func render() -> void:
 		friends.draw(self, center, top, bottom)
 		return
 
+	if bulletin.opened:
+		bulletin.draw(self,center,top,bottom)
+		return
 	if guide.mode != guide.Mode.CLOSED:
 		guide.draw(self, center, top, bottom)
 		return
@@ -415,6 +427,8 @@ func render() -> void:
 		return
 
 	honors.counter(self, w, desk)
+	if story.life.garland >= 0:
+		ornament(Seasons.art(story.life.garland,true),Rect2(w-258,18,94,94))
 	var friend_id := Friends.PORTRAITS.find(story.reader.portrait)
 	if friend_id >= 0:
 		friends.badge(self, friend_id, 255)
@@ -744,6 +758,7 @@ func draw_menu(cx: float, top: float, bottom: float) -> void:
 		return
 	var y := (top + bottom) / 2 - 303
 	guide.shortcuts(self, cx, top)
+	bulletin.shortcut(self, cx, top)
 	honors.shortcut(self, cx, top)
 	campaign.shortcut(self, cx, top)
 	expansion.shortcut(self, cx, y - 47)
@@ -872,6 +887,8 @@ func _notification(what: int) -> void:
 			exhibition.back()
 		elif mail.opened:
 			mail.back()
+		elif bulletin.opened:
+			bulletin.back()
 		elif guide.mode != guide.Mode.CLOSED:
 			guide.back()
 		elif campaign.opened:

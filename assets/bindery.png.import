@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/bindery.png-486c39a8f7d818322b924a2c8a036e07.
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.93
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

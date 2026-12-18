@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/surprised.png-fe7d79da51629aa6fd2a1e441d403cb
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.95
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

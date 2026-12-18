@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/boat.png-ee58a95610b67d7993b39f0358510a88.cte
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.92
+compress/lossy_quality=0.75
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
