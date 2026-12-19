@@ -297,7 +297,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 26, "hearth":hearth.snapshot(), "era":era.snapshot(), "legacy": legacy.snapshot(), "world": world.snapshot(), "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 27, "hearth":hearth.snapshot(), "era":era.snapshot(), "legacy": legacy.snapshot(), "world": world.snapshot(), "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -422,6 +422,9 @@ func restore(path: String) -> bool:
 	if data.get("version")==25:
 		data.version=26
 		if not data.has("hearth"): data.hearth=Hearth.new().snapshot()
+	if data.get("version")==26 and data.get("world") is Dictionary:
+		data.version=27
+		data.world.merge({"rest_sound":0, "tales":0})
 	if not valid(data):
 		return false
 	seasons.progress = data.seasons.progress
@@ -492,7 +495,7 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 26 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 27 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if not Afterword.valid(data.get("afterword"), data.mystery.endings):
 		return false

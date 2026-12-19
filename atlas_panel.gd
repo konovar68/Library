@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Fireside = preload("res://fireside.gd")
 const Rooms = preload("res://rooms.gd")
 const Life = preload("res://life.gd")
 const Text = preload("res://chronicle.gd")
@@ -20,6 +21,7 @@ var index := -1
 var shelf := 0
 var note := ""
 var quiet := false
+var ending := -1
 var read := false
 
 static func prop(id:int) -> AtlasTexture:
@@ -39,11 +41,16 @@ func go(to:int) -> void:
 
 func select(i:int) -> void:
 	index=i
+	ending=-1
 	note=""
 	read=false
 
 func back() -> void:
-	if index>=0:
+	if mode==Page.REST and quiet:
+		quiet=false
+	elif mode==Page.REST and ending>=0:
+		select(index)
+	elif index>=0:
 		select(-1)
 	elif mode in [Page.OPTIONS,Page.SLOTS]: go_profile()
 	elif mode==Page.NEWS: go(Page.MENU)
@@ -378,11 +385,53 @@ func rest(ui,frame:Rect2) -> void:
 	if quiet:
 		ui.touch(ui.page,frame,"Показать кнопки",set.bind("quiet",false))
 		return
+	if index>=0:
+		draw_tale(ui,d,frame.size)
+		return
 	var y:=frame.size.y-242
+	pair(ui,y-109,0,"Сказки Рыжика",select.bind(Fireside.first_unfinished(d)),true)
+	var sound_label:String="Звук · "+Fireside.SOUNDS[d.rest_sound] if ui.story.effects else "Звуки отключены"
+	var action:=change.bind(d,"rest_sound",Fireside.SOUNDS.size()) if ui.story.effects else set.bind("note","Включите звуки в настройках.")
+	pair(ui,y-109,1,sound_label,action)
+	if note:
+		ui.box(ui.page,Rect2(ui.size.x/2-300,y-191,600,68),COCOA,18)
+		ui.caption(ui.page,Rect2(ui.size.x/2-295,y-190,590,66),note,24,ui.PAPER,true)
 	pair(ui,y,0,"Камин · "+("вкл" if d.fire else "выкл"),change.bind(d,"fire",2))
 	pair(ui,y,1,"Спрятать кнопки",set.bind("quiet",true),true)
 	row(ui,y+109,"Назад",back,PLUM)
 	if d.purchases&16 and ui.story.effects: row(ui,65,"Позвать синицу",ui.sound.chirp.bind(1))
+
+func choose_tale(d,choice:int) -> void:
+	ending=choice
+	note="Обе развязки · +1 жетон" if Fireside.finish(d,index,choice) else "Развязка сохранена"
+
+func draw_tale(ui,d,screen:Vector2) -> void:
+	var tale:Array=Fireside.TALES[index]
+	var seen:=Fireside.found(d,index)
+	var cx:=screen.x/2
+	var y:=screen.y-674
+	var count:=Fireside.TALES.size()
+	ui.box(ui.page,Rect2(cx-322,y,644,620),COCOA,34,GOLD,8)
+	var status:=note if ending>=0 else "Сказка %d из %d  ·  Развязки %d/2" % [index+1,count,int(seen&1)+(seen>>1)]
+	ui.caption(ui.page,Rect2(cx-296,y+16,592,46),status,23,GOLD,true)
+	ui.caption(ui.page,Rect2(cx-300,y+64,600,60),tale[0],36,ui.PAPER,true)
+	var text:String=tale[1] if ending<0 else tale[4+ending]
+	ui.caption(ui.page,Rect2(cx-280,y+123,560,245),text,27,ui.PAPER).name="TaleText"
+	if ending<0:
+		for i in 2:
+			var done:=bool(seen&(1<<i))
+			var rect:=Rect2(cx-293+i*300,y+385,286,91)
+			var label:String=tale[2+i]
+			ui.box(ui.page,rect,CLAY if done else EMERALD,24,ui.HONEY,5)
+			ui.caption(ui.page,rect.grow(-5),label,22,ui.PAPER,true)
+			if done: ui.star(rect.position+Vector2(24,9),16)
+			ui.touch(ui.page,rect,label+(" · прочитано" if done else ""),choose_tale.bind(d,i))
+	else:
+		pair(ui,y+385,0,"Другой выбор",back)
+		pair(ui,y+385,1,"Следующая",select.bind((index+1)%count),true)
+	button(ui,Rect2(cx-294,y+502,120,88),"←",select.bind(posmod(index-1,count)),PLUM,34)
+	button(ui,Rect2(cx-158,y+502,316,88),"К камину",select.bind(-1),PLUM)
+	button(ui,Rect2(cx+174,y+502,120,88),"→",select.bind((index+1)%count),PLUM,34)
 
 func companion(ui,top:float) -> void:
 	var id:int=ui.story.reader.portrait

@@ -3,6 +3,7 @@ const Panel40 = preload("res://atlas_panel.gd")
 const Text = Panel40.Text
 const Books = Panel40.Library
 const P = Panel40.Page
+const Fireside = Panel40.Fireside
 
 func snap(id:String) -> void:
 	if DisplayServer.get_name()!="headless": await create_timer(0.31).timeout
@@ -61,6 +62,19 @@ func run() -> void:
 	cfg.save(save_path)
 	launch()
 	check(game.story.snapshot()==t.snapshot(),"0.30 migration")
+	var previous:=t.snapshot()
+	previous.version=26
+	previous.world.erase("rest_sound")
+	previous.world.erase("tales")
+	previous.world.fire=0
+	cfg.set_value("game","shift",previous)
+	cfg.save(save_path)
+	var upgraded:=Story.new()
+	check(upgraded.restore(save_path) and upgraded.world.fire==0 and upgraded.world.tales==0 and upgraded.world.rest_sound==0,"0.70.2 fireside migration")
+	for key in ["tales","rest_sound"]:
+		var bad:=t.snapshot()
+		bad.world[key]=1 << (Fireside.TALES.size()*2) if key=="tales" else Fireside.SOUNDS.size()
+		check(not t.valid(bad),"invalid "+key)
 	for key in t.world.snapshot():
 		var corrupt:=t.snapshot()
 		corrupt.world[key]=null
@@ -139,6 +153,34 @@ func run() -> void:
 	check(game.sound.fire.playing,"ambience")
 	await snap("Rest")
 	press("Показать кнопки")
+	for i in Fireside.SOUNDS.size():
+		press("Звук · "+Fireside.SOUNDS[i])
+		check(game.sound.active_sky==[0,1,2,-1,s.sky][i] and game.sound.fire.playing,"rest sound "+str(i))
+	press("Звук · по погоде")
+	var start_tokens:int=d.tokens
+	press("Сказки Рыжика")
+	press("←")
+	check(game.atlas.index==Fireside.TALES.size()-1,"previous wraps")
+	press("→")
+	for i in Fireside.TALES.size():
+		var tale:Array=Fireside.TALES[i]
+		for choice in 2:
+			check(game.page.get_node("TaleText").text==tale[1],"intro")
+			check(game.page.get_node("TaleText").get_minimum_size().y<=245,"intro fits "+str(i))
+			press(tale[choice+2])
+			check(game.page.get_node("TaleText").text==tale[choice+4],"read ending")
+			check(game.page.get_node("TaleText").get_minimum_size().y<=245,"ending fits "+str(i))
+			check(d.tokens==start_tokens+i+choice,"reward once")
+			press("Другой выбор")
+		press(tale[2]+" · прочитано")
+		check(d.tokens==start_tokens+i+1,"no token for replay")
+		press("К камину")
+		press("Сказки Рыжика")
+		check(game.atlas.index==(i+1)%Fireside.TALES.size(),"first unfinished")
+	check(stored.restore(game.save_path) and stored.world.rest_sound==1 and stored.world.tales==4095,"saved weather and all endings")
+	var transfer=preload("res://keepsake.gd")
+	check(transfer.decode(transfer.encode(stored)).world.tales==4095,"transfer collection")
+	press("К камину")
 	press("Назад")
 	check(not game.sound.fire.playing,"fire stops")
 	press("Полночь")

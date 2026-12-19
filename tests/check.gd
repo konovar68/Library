@@ -437,7 +437,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 26
+	old.version = 27
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")

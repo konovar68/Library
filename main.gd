@@ -142,7 +142,7 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		action.call()
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
 		var decorated: bool = before.seasons != story.seasons.snapshot() or before.rooms.progress != story.rooms.progress
-		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings
+		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings or before.world.tales != story.world.tales
 		sound.update(story, reading or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
 		var after := story.snapshot()
 		if before != after and atlas.mode!=atlas.Page.TITLE:
@@ -283,7 +283,7 @@ func render() -> void:
 		annals.draw(self,top,bottom)
 		return
 	if atlas.mode!=atlas.Page.CLOSED:
-		sound.listen(story.sky if resting and story.effects else -1)
+		sound.listen(atlas.Fireside.sky(story.world, story.sky) if resting and story.effects else -1)
 		atlas.draw(self,top,bottom)
 		return
 	var ending := story.stage not in [Stage.REQUEST, Stage.THANKS]
