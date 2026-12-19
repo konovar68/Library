@@ -49,7 +49,37 @@ func rules() -> void:
 			s.world.plan(s.life,i,j,false)
 			check(s.world.sizes[6*i]==j,"independent room plans")
 
+func hall_rules() -> void:
+	const Visit = Panel40.Hall.Visit
+	for motion in [true,false]:
+		var v := Visit.new()
+		v.rng.seed = 72
+		var seen := {}
+		var old := ["",""]
+		var approaches := 0
+		for j in 5400:
+			var before := v.phase
+			v.step(0.05,motion)
+			if v.visit>=0 and v.cat_wait>0: approaches+=1
+			if before==v.phase: continue
+			if v.phase==Visit.Phase.MEET:
+				for i in 2:
+					check(v.books[i]!=old[i] and v.title(i)!="", "new book from catalogue")
+				old = v.books.duplicate()
+			if v.phase==Visit.Phase.TALK:
+				seen[v.books[v.starter]] = true
+				check(v.speaker==v.starter and v.line()!="", "question")
+			if v.phase==Visit.Phase.AISLE:
+				check(absf(v.pos[0].x-v.pos[1].x)>160, "room between speakers")
+			if v.phase==Visit.Phase.RETURN:
+				check(v.pos[0].x!=v.pos[1].x and v.pos[0].y==916, "separate chairs")
+		check(seen.size()>=4 and approaches>0, "varied visits and cat")
+		v.call_cat()
+		for j in 65: v.step(0.05,motion)
+		check(v.called and v.cat==Vector2(360,987), "summon cat")
+
 func run() -> void:
+	hall_rules()
 	rules()
 	shots+="%dx%d/" % [root.size.x,root.size.y]
 	if DisplayServer.get_name()!="headless": DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(shots))
@@ -90,6 +120,18 @@ func run() -> void:
 	game.atlas.go(P.TITLE)
 	game.render()
 	await snap("Title")
+	press("Живой зал")
+	var live = game.page.get_node("LiveHall")
+	for j in 57: live._process(0.1)
+	check(live.visit.speaker>=0, "meeting by window")
+	press("Соня")
+	check(live.heading.text.contains(live.visit.title(0)), "inspect real selection")
+	press("Позвать Рыжика")
+	check(live.visit.called, "cat call")
+	press("Погладить Рыжика")
+	check(live.selected==2, "pet cat")
+	press("Назад")
+	check(game.atlas.mode==P.TITLE and game.atlas.hall_state==null, "back to title")
 	press("Мой профиль")
 	var input:LineEdit=game.page.get_node("LibraryName")
 	input.text="Дом лунного света"
@@ -134,6 +176,10 @@ func run() -> void:
 	press("К стойке")
 	press("Меню")
 	await snap("Menu")
+	var shift := s.snapshot()
+	press("Живой зал")
+	press("Назад")
+	check(game.atlas.mode==P.MENU and s.snapshot()==shift, "return to same shift")
 	press("У камина")
 	var flames = preload("res://firelight.gdshader")
 	var room = game.page.get_node("Fireside")

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Hall = preload("res://hall_view.gd")
+var hall_state: Hall.Visit
 const Fireside = preload("res://fireside.gd")
 const Rooms = preload("res://rooms.gd")
 const Life = preload("res://life.gd")
@@ -13,8 +15,8 @@ const PLUM := Color("#493153")
 const CLAY := Color("#8c3d2c")
 const GOLD := Color("#ffd88d")
 const COCOA := Color("#321c22ed")
-enum Page { CLOSED, TITLE, MENU, NEWS, MAP, GARDEN, BOOKS, EVENTS, QUEST, CAT, REST, PROFILE, SLOTS, OPTIONS, RETURN }
-const NAMES := ["","Между полок","Библиотека","Открытия","Карта города","Сад","Каталог","Вечера","Полночная библиотека","Рыжик","У камина","Мой профиль","Библиотеки","Настройки","Возврат книги"]
+enum Page { CLOSED, TITLE, MENU, NEWS, MAP, GARDEN, BOOKS, EVENTS, QUEST, CAT, REST, PROFILE, SLOTS, OPTIONS, RETURN, LIVE }
+const NAMES := ["","Между полок","Библиотека","Открытия","Карта города","Сад","Каталог","Вечера","Полночная библиотека","Рыжик","У камина","Мой профиль","Библиотеки","Настройки","Возврат книги","Живой зал"]
 var mode := Page.TITLE
 var source := Page.TITLE
 var index := -1
@@ -33,7 +35,8 @@ static func tile(id:int) -> AtlasTexture:
 	return Rooms.tile(MOON,Vector2(id%4,id/4),Vector2(4,4))
 
 func go(to:int) -> void:
-	if to in [Page.PROFILE,Page.REST,Page.QUEST,Page.CAT,Page.MAP,Page.BOOKS,Page.GARDEN,Page.EVENTS]:
+	hall_state = Hall.Visit.new() if to == Page.LIVE else null
+	if to in [Page.LIVE,Page.PROFILE,Page.REST,Page.QUEST,Page.CAT,Page.MAP,Page.BOOKS,Page.GARDEN,Page.EVENTS]:
 		source=mode
 	mode=to
 	select(-1)
@@ -101,6 +104,7 @@ func title(ui,cx:float,h:float) -> void:
 		ui.star(Vector2(cx + side * 133, 150), 11)
 	ui.caption(ui.page,Rect2(cx-296,172,592,109),d.library if d.library else "Между полок",48 if d.library.length()<15 else 34,ui.PAPER,true)
 	var y:=h-406
+	button(ui,Rect2(cx-177,y-106,354,87),"Живой зал",go.bind(Page.LIVE),PLUM,28)
 	ui.box(ui.page,Rect2(cx-320,y,640,327),COCOA,36,GOLD,10)
 	ui.caption(ui.page,Rect2(cx-300,y+9,600,76),ui.save_warning if ui.save_warning else "%s  ·  Неделя %d  ·  День %d" % [ui.Seasons.NAMES[ui.story.season],ui.story.week,ui.story.day],25,ui.PAPER,true)
 	if not ui.profiles.protected_file:
@@ -132,6 +136,9 @@ func draw(ui,top:float,bottom:float) -> void:
 	if mode==Page.TITLE:
 		title(ui,cx,ui.size.y)
 		return
+	if mode==Page.LIVE:
+		Hall.new().setup(ui,hall_state)
+		return
 	if mode==Page.REST:
 		rest(ui,Rect2(Vector2.ZERO,ui.size))
 		return
@@ -142,13 +149,16 @@ func draw(ui,top:float,bottom:float) -> void:
 	elif mode==Page.CAT: ui.picture(ui.bulletin.scene(6),frame)
 	else: ui.picture(tile(scene(ui)),frame)
 	if mode==Page.MENU:
+		button(ui,Rect2(ui.size.x-279,top-144,252,85),"Живой зал",go.bind(Page.LIVE),EMERALD,24)
 		button(ui,Rect2(ui.size.x-279,top-359,252,95),"Мой день",ui.hearth.open,EMERALD)
 		button(ui,Rect2(27,top-359,252,95),"Наследие",ui.heritage.open,EMERALD)
 		button(ui,Rect2(27,top-252,252,95),"Летопись",ui.annals.open,CLAY)
 		button(ui,Rect2(27,top-144,252,85),"Событие дня",ui.annals.open.bind(ui.annals.Screen.EVENT,false,true),PLUM,23)
 	elif mode==Page.PROFILE:
 		button(ui,Rect2(28,top-181,251,93),"Параметры",ui.annals.open.bind(ui.annals.Screen.SETTINGS,true),PLUM,24)
-	if mode in [Page.MENU,Page.PROFILE,Page.SLOTS]:
+	if mode==Page.MENU:
+		ui.ornament(prop(d.avatar),Rect2(ui.size.x-202,top-254,98,98))
+	elif mode in [Page.PROFILE,Page.SLOTS]:
 		ui.ornament(prop(d.avatar),Rect2(ui.size.x-237,top-249,204,204))
 	if mode in [Page.GARDEN,Page.CAT,Page.QUEST,Page.MAP] and d.quality and ui.story.legacy.options[3]:
 		if mode==Page.GARDEN: ui.page.add_child(Motion.new(Motion.Kind.GARDEN,frame))

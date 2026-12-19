@@ -53,6 +53,12 @@ def check(browser, device, url, server):
         scale = rect['width'] / 720
         page.touchscreen.tap(rect['x'] + x * scale, rect['y'] + rect['height'] - from_bottom * scale)
 
+    tap(360, 465)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Живой зал"')
+    tap(500, 94)
+    tap(165, 94)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Между полок"')
+    print('Live hall navigation OK', flush=True)
     tap(510, 160)
     page.wait_for_function('document.querySelector("#topic").textContent === "У камина"')
     fire_off = 'Library.read("user://shift.cfg").includes(\'"fire": 0\')'
