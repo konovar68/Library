@@ -94,7 +94,14 @@ def check(browser, device, url, server):
     tap(136, 410)
     book = 'Library.read("user://shift.cfg").includes(\'"selected": 0\')'
     page.wait_for_function(book)
-    print('Online play OK', flush=True)
+    rect = page.locator('canvas').bounding_box()
+    height = rect['height'] * 720 / rect['width']
+    tap(66, height - 196)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Меню"')
+    tap(360, 96)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Просьба читателя"')
+    assert page.evaluate(book)
+    print('Online play and navigation OK', flush=True)
     page.close()
     # Stop the origin itself. WebKit network emulation can block even cached navigation.
     server.shutdown()

@@ -234,7 +234,18 @@ func picture(texture: Texture2D, rect: Rect2) -> TextureRect:
 	page.add_child(image)
 	return image
 
+# Панели зала закрываются независимо. Возвращаемся на исходную вкладку
+# после закрытия последней панели, сохраняя поисковую строку.
+func in_library_panel() -> bool:
+	return (hideout or album_open or collection_open or exhibition.opened or mail.opened
+		or campaign.opened or apartment.opened or walk.opened or team.opened or honors.opened
+		or workshop.opened or yard.opened or cafe.opened or expansion.opened or friends.opened
+		or bulletin.opened or guide.mode != guide.Mode.CLOSED or readings.opened)
+
 func render() -> void:
+	if settings and not in_library_panel():
+		settings = false
+		atlas.go(atlas.Page.MENU)
 	if browser: browser.update(self)
 	if page:
 		remove_child(page)
@@ -475,10 +486,10 @@ func render() -> void:
 			menu_top = 44.0
 		elif story.stage == Stage.FINAL:
 			menu_top = desk - 118
-		box(page, Rect2(26, menu_top, 80, 80), INK, 40, HONEY, 4)
-		for y in [25, 38, 51]:
-			box(page, Rect2(46, menu_top + y, 40, 5), PAPER, 2)
-		touch(page, Rect2(18, menu_top - 8, 96, 96), "Меню", atlas.open_menu)
+		var menu := Rect2(19, menu_top, 124, 80)
+		box(page, menu, INK, 36, HONEY, 4)
+		caption(page, menu, "Меню", 26, PAPER, true)
+		touch(page, menu.grow(5), "Меню", atlas.open_menu)
 	if not settings and not cat_scene and not confirming_reset and story.stage not in [Stage.MORNING, Stage.MEMORY]:
 		draw_weather_badge(w)
 	if cat_scene:
@@ -487,23 +498,23 @@ func render() -> void:
 	if album_open:
 		draw_album(center, top, bottom)
 		return
-	if settings:
-		draw_menu(center, top, bottom)
+	if collection_open:
+		draw_reading_room(center, top, bottom)
 		return
 	if not arrival.is_stopped():
 		draw_pause(center, top, bottom)
 		return
 	if ending:
 		if story.stage==Stage.SHOP or story.stage==Stage.HALL:
-			atlas.button(self,Rect2(120,155,161,82),"Вечер",hearth.open.bind(hearth.DAY),VIOLET,24)
+			atlas.button(self,Rect2(155,155,161,82),"Вечер",hearth.open.bind(hearth.DAY),VIOLET,24)
 		draw_ending(center, top, bottom)
 		return
 
 	honors.counter(self, w, desk)
 	if story.stage==Stage.REQUEST:
-		atlas.button(self,Rect2(120,155,161,82),"Мой день",hearth.open,TEAL,23)
+		atlas.button(self,Rect2(155,155,161,82),"Мой день",hearth.open,TEAL,23)
 	elif story.hearth.last_find==Story.Life.day(story) and story.hearth.active>=0:
-		atlas.button(self,Rect2(120,155,161,82),"Находка",hearth.open.bind(hearth.LOST,story.hearth.active),VIOLET,23)
+		atlas.button(self,Rect2(155,155,161,82),"Находка",hearth.open.bind(hearth.LOST,story.hearth.active),VIOLET,23)
 	if story.legacy.displayed>=0:
 		ornament(annals.art(44+story.legacy.displayed),Rect2(184,desk-114,107,105))
 	if story.life.garland >= 0:
@@ -856,47 +867,11 @@ func draw_collection(cx: float, cy: float, count: int) -> void:
 			caption(page, Rect2(cx - 129, cy + 88, 392, 64), "«%s»" % title, 26, TEAL, true)
 		ornament(preload("res://assets/boat.png"), Rect2(boat_x, cy + 89, 116, 58))
 
-func draw_menu(cx: float, top: float, bottom: float) -> void:
+func draw_reading_room(cx: float, top: float, bottom: float) -> void:
 	box(page, Rect2(cx - 334, top, 668, bottom - top - 38), PAPER, 32, HONEY, 8)
-	if collection_open:
-		var owned := story.day - 1 + int(story.stage not in [Stage.REQUEST, Stage.THANKS, Stage.SHOP])
-		draw_collection(cx, (top + bottom) / 2, Story.DAYS if story.week > 1 else owned)
-		action_button(cx - 285, bottom, 570, "К меню", close_panel)
-		return
-	var y := (top + bottom) / 2 - 303
-	guide.shortcuts(self, cx, top)
-	bulletin.shortcut(self, cx, top)
-	honors.shortcut(self, cx, top)
-	campaign.shortcut(self, cx, top)
-	expansion.shortcut(self, cx, y - 47)
-	for i in 2:
-		var enabled := story.music if i == 0 else story.effects
-		var text := ("Музыка" if i == 0 else "Звуки") + (" · вкл" if enabled else " · выкл")
-		action_button(cx - 300 + i * 308, y + 61, 292, text, toggle_sound.bind(i), not enabled)
-	action_button(cx - 285, y + 169, 570, "Мелодия · " + sound.TITLES[story.track], change_track, true)
-	action_button(cx - 300, y + 277, 342, "Читальный зал", show_collection)
-	action_button(cx + 58, y + 277, 242, "Друзья", friends.show_list)
-	var stash := Rect2(cx - 300, y + 385, 341, 96)
-	var stash_title := "Тайник Рыжика · %d/7" % story.bookmarks
-	box(page, stash, TEAL, 46, HONEY, 7)
-	caption(page, stash, stash_title, 25, PAPER, true)
-	touch(page, stash, stash_title, open_hideout)
-	var fair := Rect2(cx + 57, y + 385, 243, 96)
-	box(page, fair, Seasons.COLORS[story.season], 46, HONEY, 7)
-	caption(page, fair, "Выставки", 27, PAPER, true)
-	touch(page, fair, "Выставки", exhibition.show.bind(story.season))
-	var album := "Альбом гостей · %d/7" % story.portrait_count()
-	var guests := Rect2(cx - 300, y + 493, 341, 96)
-	box(page, guests, TEAL, 46, HONEY, 7)
-	caption(page, guests, album, 25, PAPER, true)
-	touch(page, guests, album, open_album)
-	var letters := Rect2(cx + 57, y + 493, 243, 96)
-	box(page, letters, mail.SEAL, 46, HONEY, 7)
-	caption(page, letters, "Письма · %d/6" % story.postcard_count(), 26, PAPER, true)
-	touch(page, letters, "Письма на полях", mail.show)
-	action_button(cx - 336, bottom, 188, "В город", walk.show, true)
-	action_button(cx - 134, bottom, 185, "Домой", apartment.show, true)
-	action_button(cx + 65, bottom, 271, "Продолжить", toggle_menu)
+	var owned := story.day - 1 + int(story.stage not in [Stage.REQUEST, Stage.THANKS, Stage.SHOP])
+	draw_collection(cx, (top + bottom) / 2, Story.DAYS if story.week > 1 else owned)
+	action_button(cx - 285, bottom, 570, "К меню", close_panel)
 
 func draw_album(cx: float, top: float, bottom: float) -> void:
 	var cy := (top + bottom) / 2 - 20
@@ -957,10 +932,6 @@ func close_panel() -> void:
 func change_track() -> void:
 	story.world.seasonal=0
 	story.track = (story.track + 1) % sound.TRACKS.size()
-
-func toggle_menu() -> void:
-	settings = not settings
-	close_panel()
 
 func toggle_sound(index: int) -> void:
 	if index == 0:
@@ -1049,8 +1020,6 @@ func _notification(what: int) -> void:
 			open_album()
 		elif album_open or collection_open:
 			close_panel()
-		elif settings:
-			toggle_menu()
 		elif found >= 0:
 			take_bookmark()
 		elif story.hiding_place >= 0:
@@ -1065,10 +1034,8 @@ func _notification(what: int) -> void:
 			deselect()
 			sound.update(story, true)
 			persist()
-		elif browser:
-			atlas.open_menu()
 		else:
-			get_tree().quit()
+			atlas.open_menu()
 		render()
 
 func celebrate() -> void:

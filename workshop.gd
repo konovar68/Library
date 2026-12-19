@@ -161,7 +161,7 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 			Step.DONE:
 				draw_note(ui, cx, cy)
 	if id < 0 and not epilogue:
-		ui.action_button(cx - 285, bottom, 570, "К помещениям", back, true)
+		ui.action_button(cx - 285, bottom, 570, "К помещениям" if ui.expansion.opened else "К меню", back, true)
 	else:
 		ui.action_button(cx - 285, bottom, 570, "К книгам", choose.bind(-1), true)
 

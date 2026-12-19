@@ -17,6 +17,8 @@ const GOLD := Color("#ffd88d")
 const COCOA := Color("#321c22ed")
 enum Page { CLOSED, TITLE, MENU, NEWS, MAP, GARDEN, BOOKS, EVENTS, QUEST, CAT, REST, PROFILE, SLOTS, OPTIONS, RETURN, LIVE }
 const NAMES := ["","Между полок","Библиотека","Открытия","Карта города","Сад","Каталог","Вечера","Полночная библиотека","Рыжик","У камина","Мой профиль","Библиотеки","Настройки","Возврат книги","Живой зал"]
+var nav := preload("res://navigation.gd").new()
+var options_from_menu := false
 var mode := Page.TITLE
 var source := Page.TITLE
 var index := -1
@@ -57,7 +59,9 @@ func back() -> void:
 		select(index)
 	elif index>=0:
 		select(-1)
+	elif mode==Page.OPTIONS and options_from_menu: go(Page.MENU)
 	elif mode in [Page.OPTIONS,Page.SLOTS]: go_profile()
+	elif mode==Page.MENU and nav.overlay>=0: nav.close_overlay()
 	elif mode==Page.NEWS: go(Page.MENU)
 	elif mode in [Page.MENU,Page.RETURN]: go(Page.CLOSED)
 	else: go(source)
@@ -67,12 +71,12 @@ func go_profile() -> void:
 	select(-1)
 
 func open_menu() -> void:
+	nav.reset()
 	go(Page.MENU)
 
-func legacy(ui, board:bool) -> void:
-	ui.settings=true
-	go(Page.CLOSED)
-	if board: ui.bulletin.show()
+func open_options() -> void:
+	options_from_menu = mode==Page.MENU
+	go(Page.OPTIONS)
 
 func change(obj,key:String,modulus:int) -> void:
 	obj.set(key,(obj.get(key)+1)%modulus)
@@ -128,7 +132,6 @@ func heading(ui) -> String:
 	if mode==Page.MAP and index>=0: return Text.STREETS[index][0]
 	if mode==Page.GARDEN and index>=0: return Text.FLOWERS[index]
 	if mode==Page.EVENTS and index>=0: return Text.PARTIES[index][0]
-	if mode==Page.MENU: return ui.story.world.library if ui.story.world.library else "Между полок"
 	return NAMES[mode]
 
 func draw(ui,top:float,bottom:float) -> void:
@@ -147,23 +150,18 @@ func draw(ui,top:float,bottom:float) -> void:
 	if mode==Page.REST:
 		rest(ui,Rect2(Vector2.ZERO,ui.size))
 		return
+	if mode==Page.MENU:
+		nav.draw(ui)
+		return
 	var frame := Rect2(0,0,ui.size.x,top+3)
 	if mode==Page.RETURN:
 		ui.picture(ui.illustration(s.reader.portrait),frame)
 		companion(ui,top)
 	elif mode==Page.CAT: ui.picture(ui.bulletin.scene(6),frame)
 	else: ui.picture(tile(scene(ui)),frame)
-	if mode==Page.MENU:
-		button(ui,Rect2(ui.size.x-279,top-144,252,85),"Живой зал",go.bind(Page.LIVE),EMERALD,24)
-		button(ui,Rect2(ui.size.x-279,top-359,252,95),"Мой день",ui.hearth.open,EMERALD)
-		button(ui,Rect2(27,top-359,252,95),"Наследие",ui.heritage.open,EMERALD)
-		button(ui,Rect2(27,top-252,252,95),"Летопись",ui.annals.open,CLAY)
-		button(ui,Rect2(27,top-144,252,85),"Событие дня",ui.annals.open.bind(ui.annals.Screen.EVENT,false,true),PLUM,23)
-	elif mode==Page.PROFILE:
+	if mode==Page.PROFILE:
 		button(ui,Rect2(28,top-181,251,93),"Параметры",ui.annals.open.bind(ui.annals.Screen.SETTINGS,true),PLUM,24)
-	if mode==Page.MENU:
-		ui.ornament(prop(d.avatar),Rect2(ui.size.x-202,top-254,98,98))
-	elif mode in [Page.PROFILE,Page.SLOTS]:
+	if mode in [Page.PROFILE,Page.SLOTS]:
 		ui.ornament(prop(d.avatar),Rect2(ui.size.x-237,top-249,204,204))
 	if mode in [Page.GARDEN,Page.CAT,Page.QUEST,Page.MAP] and d.quality and ui.story.legacy.options[3]:
 		if mode==Page.GARDEN: ui.page.add_child(Motion.new(Motion.Kind.GARDEN,frame))
@@ -182,13 +180,6 @@ func draw(ui,top:float,bottom:float) -> void:
 		ui.box(ui.page,Rect2(cx-314,35,628,70),COCOA,24)
 		ui.caption(ui.page,Rect2(cx-314,35,628,70),ui.save_warning,22,ui.PAPER)
 	match mode:
-		Page.MENU:
-			card(ui,cy-258,0,"Библиотека",7,legacy.bind(ui,false))
-			card(ui,cy-258,1,"Афиша",20,legacy.bind(ui,true))
-			card(ui,cy-258,2,"Открытия",6,go.bind(Page.NEWS))
-			card(ui,cy-258,3,"Полночь",11,go.bind(Page.QUEST))
-			card(ui,cy-258,4,"Мой профиль",10,go.bind(Page.PROFILE))
-			card(ui,cy-258,5,"У камина",19,go.bind(Page.REST))
 		Page.NEWS:
 			for i in 6:
 				card(ui,cy-258,i,["Карта города","Сад","Каталог","Вечера","Рыжик","Дизайнер"][i],[6,8,10,20,7,23][i],discover.bind(ui,i))
@@ -200,13 +191,12 @@ func draw(ui,top:float,bottom:float) -> void:
 		Page.BOOKS: catalogue(ui,d,cy)
 		Page.RETURN: visit(ui,d,cy)
 		Page.PROFILE, Page.SLOTS, Page.OPTIONS: profile(ui,d,cy)
-	var label := "Продолжить" if mode==Page.MENU else ("К стойке" if mode==Page.RETURN else "Назад")
+	var label := "К стойке" if mode==Page.RETURN else "Назад"
 	ui.action_button(cx-282,bottom,564,label,back,true)
 
 func discover(ui,i:int) -> void:
 	if i==5:
-		legacy(ui,true)
-		ui.bulletin.enter(ui.bulletin.Page.FLOOR,ui.story)
+		nav.board(ui,ui.bulletin.Page.FLOOR)
 	else:
 		go([Page.MAP,Page.GARDEN,Page.BOOKS,Page.EVENTS,Page.CAT][i])
 
@@ -507,7 +497,7 @@ func profile(ui,d,y:float) -> void:
 		field.text_submitted.connect(func(_value):field.release_focus())
 		row(ui,y-85,"Библиотекарь · %d/6" % (d.avatar+1),change.bind(d,"avatar",6),CLAY)
 		row(ui,y+19,"Профили и копии",go.bind(Page.SLOTS))
-		row(ui,y+124,"Графика и музыка",go.bind(Page.OPTIONS),PLUM)
+		row(ui,y+124,"Графика и музыка",open_options,PLUM)
 		line(ui,y+226,64,"Профиль %d · %d жет." % [p.active+1,d.tokens],25,true)
 	elif mode==Page.SLOTS:
 		if index>=0:

@@ -1,0 +1,242 @@
+extends RefCounted
+
+# Меню запоминает место только до возвращения за стойку.
+enum { HOME, LIBRARY, STORIES, COLLECTIONS, SETTINGS, SEARCH }
+const TABS := ["Главное", "Библиотека", "Истории", "Коллекции"]
+const GREEN := Color("#164d48")
+const PLUM := Color("#493153")
+const GOLD := Color("#ffd88d")
+const CREAM := Color("#fff1d2")
+const ROWS := 6
+var tab := HOME
+var overlay := -1
+var query := ""
+var page := 0
+
+func reset() -> void:
+	tab = HOME
+	close_overlay()
+
+func close_overlay() -> void:
+	overlay = -1
+	query = ""
+	page = 0
+
+func choose(i:int) -> void:
+	if i < SETTINGS: tab = i
+	else: overlay = i
+
+func panel(ui, action:Callable) -> void:
+	ui.settings = true
+	ui.atlas.go(ui.atlas.Page.CLOSED)
+	action.call()
+
+func board(ui, i:int) -> void:
+	panel(ui, ui.bulletin.show)
+	ui.bulletin.enter(i, ui.story)
+
+func room(ui, i:int) -> void:
+	panel(ui, ui.expansion.show_plan)
+	ui.expansion.enter(i, ui.story.rooms)
+	if i == ui.expansion.Cafe.ROOM and ui.story.rooms.progress[i] >= 0:
+		ui.cafe.show(ui.story)
+
+func mail(ui) -> void:
+	ui.atlas.go(ui.atlas.Page.LIVE)
+	ui.atlas.Hall.Post.open(ui, ui.atlas.hall_state.mail)
+
+# Заголовок, подсказка, иллюстрация, переход и дополнительные слова для поиска.
+func sections(ui, group:int) -> Array:
+	var a = ui.atlas
+	var p = a.Page
+	var s = ui.story
+	match group:
+		HOME: return [
+			["Мой день","Планы, разговоры и очередь",7,ui.hearth.open,"расписание"],
+			["Живой зал","Читатели, Рыжик и почта",a.Hall.HALL,a.go.bind(p.LIVE)],
+			["Открытия","Карта города, сад и каталог",6,a.go.bind(p.NEWS)],
+			["У камина","Отдохните с котом под сказку",19,a.go.bind(p.REST),"камин отдых"],
+			["Обучение","Как подобрать и выдать книгу",10,panel.bind(ui,ui.guide.show.bind(ui.guide.Mode.GUIDE)),"помощь начать"],
+			["Мой профиль","Имя, аватар и копии игры",12,a.go.bind(p.PROFILE),"сохранения"]
+		]
+		LIBRARY: return [
+			["Расширение","Комнаты, дворик и мастерская",7,panel.bind(ui,ui.expansion.show_plan),"помещения"],
+			["Читальный зал","Книги, выданные за неделю",10,panel.bind(ui,ui.show_collection)],
+			["Друзья","Знакомые читатели и дружба",2,panel.bind(ui,ui.friends.show_list)],
+			["Афиша","Праздники, этажи и библиобус",20,panel.bind(ui,ui.bulletin.show)],
+			["В город","Прогулки по улицам",6,panel.bind(ui,ui.walk.show)],
+			["Домой","Обустроить квартиру",5,panel.bind(ui,ui.apartment.show),"дом мебель"]
+		]
+		STORIES: return [
+			[ui.Story.Mystery.TITLE,"Расследование и улики",11,panel.bind(ui,ui.campaign.show),"сюжет кампания"],
+			["Событие дня","Сегодняшняя встреча",3,ui.annals.open.bind(ui.annals.Screen.EVENT,false,true)],
+			["Полночь","Загадки ночной библиотеки",9,a.go.bind(p.QUEST)],
+			["Кампания","Главы из «Моего дня»",15,ui.hearth.open.bind(ui.hearth.TALE)],
+			["Летопись","Мечты, магия и награды",17,ui.annals.open],
+			["Наследие","Миры, поколения и судьбы",18,ui.heritage.open]
+		]
+		COLLECTIONS: return [
+			["Каталог","Книги и заметки читателей",10,a.go.bind(p.BOOKS)],
+			["Тайник Рыжика · %d/7" % s.bookmarks,"Собранные закладки",ui.bulletin.scene(6),panel.bind(ui,ui.open_hideout),"кот"],
+			["Альбом гостей · %d/7" % s.portrait_count(),"Портреты ночных посетителей",13,panel.bind(ui,ui.open_album)],
+			["Письма на полях","Открытки · %d/6" % s.postcard_count(),1,panel.bind(ui,ui.mail.show)],
+			["Выставки","Календарь времён года",8,panel.bind(ui,ui.exhibition.show.bind(s.season)),"сезоны"],
+			["Достижения","Ваши успехи и награды",21,panel.bind(ui,ui.honors.show)]
+		]
+		SETTINGS: return [
+			["Музыка · "+("вкл" if s.music else "выкл"),"Включить или выключить",19,ui.toggle_sound.bind(0),"звук"],
+			["Звуки · "+("вкл" if s.effects else "выкл"),"Эффекты и звуки зала",4,ui.toggle_sound.bind(1)],
+			["Мелодия · "+ui.sound.TITLES[s.track],"Выбрать следующую мелодию",20,ui.change_track,"музыка"],
+			["Громкость","Настроить музыку и звуки",3,panel.bind(ui,ui.guide.show.bind(ui.guide.Mode.LEVELS))],
+			["Графика и музыка","Качество и экономия заряда",6,a.open_options,"батарея"],
+			["Параметры","Размер текста и перенос игры",10,ui.annals.open.bind(ui.annals.Screen.SETTINGS,true),"шрифт настройки"]
+		]
+	return []
+
+func directory(ui) -> Array:
+	var all := []
+	for i in SEARCH: all.append_array(sections(ui,i))
+	all.append(["Почта у окна","Живой зал",ui.atlas.Hall.Post.BIRD,mail.bind(ui),"воробей письмо"])
+	for i in [0,1,3,4,5]:
+		all.append([["Карта города","Сад","","Вечера","Рыжик","Дизайнер"][i],"Открытия",[6,8,10,20,ui.bulletin.scene(6),23][i],ui.atlas.discover.bind(ui,i)])
+	for i in range(1,ui.hearth.NAMES.size()):
+		if i!=ui.hearth.TALE:
+			all.append([ui.hearth.NAMES[i],"Мой день",ui.hearth.PICS[i],ui.hearth.open.bind(i)])
+	for i in range(1,ui.annals.Screen.SETTINGS):
+		if i!=ui.annals.Screen.EVENT:
+			all.append([ui.annals.LABELS[i],"Летопись",11,ui.annals.open.bind(i,false,true)])
+	for i in range(1,ui.bulletin.Page.INDEX):
+		all.append([ui.bulletin.NAMES[i],"Афиша",20,board.bind(ui,i)])
+	for i in ui.expansion.Rooms.NAMES.size():
+		var title:String = "Книжное кафе" if i==ui.expansion.Cafe.ROOM else ui.expansion.Rooms.NAMES[i]
+		all.append([title,"Расширение",7,room.bind(ui,i),ui.expansion.Rooms.NAMES[i]])
+	all.append(["Библиотечный дворик","Расширение",8,panel.bind(ui,ui.yard.show),"двор"])
+	all.append(["Мастерская","Реставрация книг",5,panel.bind(ui,ui.workshop.show)])
+	all.append(["Помощники","Сотрудники библиотеки",2,panel.bind(ui,ui.team.show.bind(ui.story.staff)),"команда"])
+	return all
+
+func resume_hint(ui) -> String:
+	var s = ui.story
+	if s.hiding_place >= 0 or ui.found >= 0: return "К Рыжику"
+	if not ui.arrival.is_stopped(): return "Ждём читателя"
+	match s.stage:
+		ui.Stage.REQUEST, ui.Stage.THANKS: return "К стойке · "+s.reader.name
+		ui.Stage.SHOP: return "К выбору украшения"
+		ui.Stage.FINAL: return "К итогам недели"
+		ui.Stage.HALL: return "В зал после смены"
+	return "В библиотеку"
+
+func draw(ui) -> void:
+	var cx:float = ui.size.x/2
+	var bottom:float = ui.size.y-154
+	var y := 414.0 if overlay<0 else 248.0
+	ui.picture(preload("res://assets/live_hall.png"),Rect2(Vector2.ZERO,ui.size))
+	ui.box(ui.page,Rect2(Vector2.ZERO,ui.size),Color("#21182798"),0)
+	ui.box(ui.page,Rect2(cx-337,43,674,bottom-54),Color("#301e29ee"),32,GOLD,6)
+	var title := "Меню" if overlay<0 else ("Поиск" if overlay==SEARCH else "Настройки")
+	ui.caption(ui.page,Rect2(cx-306,58,324,74),title,38,CREAM,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if overlay<0:
+		ui.atlas.button(ui,Rect2(cx+30,57,289,78),"Настройки",choose.bind(SETTINGS),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx-316,150,632,80),"Поиск по игре",choose.bind(SEARCH),PLUM,26)
+		for i in TABS.size():
+			var r := Rect2(cx-316+(i%2)*320,244+(i/2)*82,312,76)
+			ui.box(ui.page,r,GOLD if tab==i else GREEN,14)
+			ui.caption(ui.page,r,TABS[i],24,PLUM if tab==i else CREAM,true)
+			ui.touch(ui.page,r,TABS[i],choose.bind(i))
+	else:
+		ui.atlas.button(ui,Rect2(cx+30,57,289,78),"К меню",close_overlay,PLUM,25)
+	var resume := Rect2(cx-330,bottom,660,114)
+	ui.box(ui.page,resume,GREEN,32,GOLD,6)
+	ui.caption(ui.page,Rect2(cx-310,bottom+7,620,54),"Продолжить",33,CREAM,true)
+	ui.caption(ui.page,Rect2(cx-312,bottom+59,624,45),resume_hint(ui),25,GOLD)
+	ui.touch(ui.page,resume,"Продолжить",ui.atlas.go.bind(ui.atlas.Page.CLOSED))
+	if overlay==SEARCH:
+		search_field(ui,cx)
+	else:
+		if overlay==SETTINGS:
+			ui.atlas.button(ui,Rect2(cx-316,150,632,80),"К заставке",ui.atlas.go.bind(ui.atlas.Page.TITLE),GREEN,26)
+		draw_rows(ui,sections(ui,tab if overlay<0 else overlay),y,bottom-24)
+
+func draw_rows(ui, items:Array, top:float, bottom:float) -> void:
+	var cx:float = ui.size.x/2
+	var step := (bottom-top)/ROWS
+	for i in items.size():
+		var entry:Array = items[i]
+		var y := top+i*step
+		var r := Rect2(cx-315,y,630,step-10)
+		var mid := r.get_center().y
+		ui.box(ui.page,r,CREAM,18,GOLD,3)
+		var image:Texture2D = entry[2] if entry[2] is Texture2D else ui.atlas.tile(entry[2])
+		ui.picture(image,Rect2(cx-300,mid-41,90,82))
+		var label:String = entry[0]
+		var title = ui.caption(ui.page,Rect2(cx-192,mid-45,463,49),label,28 if label.length()<22 else 24,ui.INK,true)
+		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		var hint = ui.caption(ui.page,Rect2(cx-192,mid+4,460,40),entry[1],23,GREEN)
+		hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		ui.caption(ui.page,Rect2(cx+264,mid-36,46,68),"›",44,GREEN,true)
+		ui.touch(ui.page,r,label,entry[3])
+
+func search_field(ui,cx:float) -> void:
+	var field := LineEdit.new()
+	field.name = "SectionSearch"
+	field.position = Vector2(cx-313,149)
+	field.size = Vector2(626,83)
+	field.placeholder_text = "Например, кафе или Рыжик"
+	field.accessibility_name = "Поиск по игре"
+	field.clear_button_enabled = true
+	field.max_length = 48
+	var style := StyleBoxFlat.new()
+	style.bg_color = GREEN
+	style.border_color = GOLD
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(18)
+	style.content_margin_left = 22
+	style.content_margin_right = 16
+	field.add_theme_stylebox_override("normal",style)
+	field.add_theme_color_override("font_color",CREAM)
+	field.add_theme_color_override("font_placeholder_color",CREAM)
+	field.add_theme_font_size_override("font_size",28)
+	field.text = query
+	ui.page.add_child(field)
+	field.text_submitted.connect(func(_value): field.release_focus())
+	var first:int = ui.page.get_child_count()
+	field.text_changed.connect(filter.bind(ui,first))
+	results(ui)
+
+func filter(value:String,ui,first:int) -> void:
+	query = value
+	page = 0
+	# Поле и мобильная клавиатура остаются на месте при наборе.
+	while ui.page.get_child_count()>first:
+		var old = ui.page.get_child(first)
+		ui.page.remove_child(old)
+		old.queue_free()
+	results(ui)
+
+func turn(delta:int) -> void:
+	page += delta
+
+func normalized(text:String) -> String:
+	return text.strip_edges().to_lower().replace("ё","е")
+
+func results(ui) -> void:
+	var cx:float = ui.size.x/2
+	var y:float = ui.size.y-266
+	var exact := []
+	var matches := []
+	var rest := []
+	var term := normalized(query)
+	for item in directory(ui):
+		if term == normalized(item[0]): exact.append(item)
+		elif term.is_empty() or term in normalized(item[0]): matches.append(item)
+		elif term in normalized(item[1]+" "+item[4] if item.size()>4 else item[1]): rest.append(item)
+	matches = exact + matches + rest
+	if matches.is_empty():
+		ui.caption(ui.page,Rect2(cx-286,281,572,169),"Ничего не нашли.\nПопробуйте «сад» или «книги».",29,CREAM,true)
+		return
+	var pages := ceili(float(matches.size())/ROWS)
+	page = clampi(page,0,pages-1)
+	draw_rows(ui,matches.slice(page*ROWS,(page+1)*ROWS),249,y-10)
+	if page>0: ui.atlas.button(ui,Rect2(cx-310,y,201,82),"Раньше",turn.bind(-1),PLUM,23)
+	if pages>1: ui.caption(ui.page,Rect2(cx-108,y,216,82),"%d из %d" % [page+1,pages],25,CREAM,true)
+	if page+1<pages: ui.atlas.button(ui,Rect2(cx+109,y,201,82),"Дальше",turn.bind(1),PLUM,23)

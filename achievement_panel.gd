@@ -69,14 +69,6 @@ func counter(ui, w: float, desk: float) -> void:
 	ui.ornament(item(id), rect)
 	ui.page.get_child(-1).name = "CounterPrize"
 
-func shortcut(ui, cx: float, top: float) -> void:
-	var stats: Awards = ui.story.achievements()
-	var rect := Rect2(cx - 334, top - 128, 326, 106)
-	ui.box(ui.page, rect, Color("#30201af5"), 28, ui.HONEY, 5)
-	ui.caption(ui.page, Rect2(cx - 331, top - 124, 320, 49), stats.title(), 21, ui.PAPER, true)
-	ui.caption(ui.page, Rect2(cx - 331, top - 75, 320, 46), "Достижения · %d/45  ›" % stats.medals, 24, GOLD)
-	ui.touch(ui.page, rect, "Достижения", show)
-
 func notify_gain(ui, before: Awards, after: Awards) -> void:
 	if after.xp <= before.xp:
 		return

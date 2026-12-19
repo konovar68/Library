@@ -269,6 +269,26 @@ func run() -> void:
 	press("Меню")
 	await snap("Menu")
 	var shift := s.snapshot()
+	press("Библиотека")
+	press("Поиск по игре")
+	press("Дальше")
+	press("Раньше")
+	var field = game.page.get_node("SectionSearch")
+	for q in ["тест123", "  РЫЖИК  ", "кафе", "друзья"]:
+		field.text = q
+		field.text_changed.emit(q)
+		check(game.page.get_node("SectionSearch")==field, "same input while typing")
+	press("Друзья")
+	press("К меню")
+	check(game.page.get_node("SectionSearch").text=="друзья","preserve query")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	press("Расширение")
+	press("К меню")
+	press("Настройки")
+	press("Графика и музыка")
+	press("Назад")
+	press("К меню")
+	press("Главное")
 	press("Живой зал")
 	press("Назад")
 	check(game.atlas.mode==P.MENU and s.snapshot()==shift, "return to same shift")
@@ -322,6 +342,7 @@ func run() -> void:
 	press("К камину")
 	press("Назад")
 	check(not game.sound.fire.playing,"fire stops")
+	press("Истории")
 	press("Полночь")
 	for run_id in 3:
 		for j in 10:
@@ -336,6 +357,7 @@ func run() -> void:
 				s=game.story
 				d=s.world
 				press("Меню")
+				press("Истории")
 				press("Полночь")
 			press(a[7+int(j<run_id*5)])
 			check(s.valid(s.snapshot()),"chapter saves")
@@ -344,6 +366,7 @@ func run() -> void:
 		if run_id<2: press("Пройти заново")
 	check(d.endings==7,"all endings")
 	press("Назад")
+	press("Главное")
 	press("Открытия")
 	await snap("News")
 	press("Карта города")

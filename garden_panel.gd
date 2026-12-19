@@ -155,7 +155,7 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 	var label := "Во дворик"
 	if section == HOME:
 		draw_home(ui, cx, cy)
-		label = "К помещениям"
+		label = "К помещениям" if ui.expansion.opened else "К меню"
 	elif index < 0:
 		draw_list(ui, cx, cy)
 	elif section == BIRDS:

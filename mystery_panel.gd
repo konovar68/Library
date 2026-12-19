@@ -92,17 +92,6 @@ func try_key(i: int, ui) -> void:
 func listen() -> void:
 	play_signal = true
 
-func shortcut(ui, cx: float, top: float) -> void:
-	var run: Tale = ui.story.mystery
-	var rect := Rect2(cx + 8, top - 128, 326, 106)
-	ui.box(ui.page, rect, PLUM, 28, ui.HONEY, 5)
-	ui.caption(ui.page, Rect2(cx + 11, top - 124, 320, 49), "Тайна библиотеки", 25, ui.PAPER, true)
-	var label := "Сюжет · глава %d/6  ›" % (run.chapter + 1)
-	if run.phase == Phase.FINISHED:
-		label = "Финалы · %d/3  ›" % run.ending_count()
-	ui.caption(ui.page, Rect2(cx + 11, top - 75, 320, 46), label, 24, GOLD)
-	ui.touch(ui.page, rect, Tale.TITLE, show)
-
 static func illustration(scene: int) -> AtlasTexture:
 	if scene <= 3:
 		return Rooms.tile(HALLS, Vector2(scene % 2, floori(scene / 2.0)), Vector2(2, 2))

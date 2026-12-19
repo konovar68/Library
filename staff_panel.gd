@@ -64,7 +64,7 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 		invite(ui, cx, cy, team)
 	else:
 		orders(ui, cx, cy, team)
-	ui.action_button(cx - 285, bottom, 570, "К помещениям", back, true)
+	ui.action_button(cx - 285, bottom, 570, "К помещениям" if ui.expansion.opened else "К меню", back, true)
 
 func invite(ui, cx: float, cy: float, team: Staff) -> void:
 	ui.caption(ui.page, Rect2(cx - 287, cy - 111, 574, 160), Staff.INTRO[index], 28, ui.INK)

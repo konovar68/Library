@@ -50,12 +50,6 @@ func back() -> void:
 	else:
 		show()
 
-func shortcut(ui, cx: float, top: float) -> void:
-	var r := Rect2(cx - 100, top - 238, 200, 88)
-	ui.box(ui.page, r, RUST, 43, ui.HONEY, 6)
-	ui.caption(ui.page, r, "Афиша", 30, ui.PAPER, true)
-	ui.touch(ui.page, r, "Афиша", show)
-
 static func scene(i: int) -> AtlasTexture:
 	if i == 18:
 		return preload("res://loft.gd").wall(5)

@@ -21,14 +21,6 @@ func back() -> void:
 	else:
 		mode = Mode.CLOSED
 
-func shortcuts(ui, cx: float, top: float) -> void:
-	for i in 2:
-		var rect := Rect2(cx - 334 if i == 0 else cx + 108, top - 238, 226, 88)
-		var title := "Обучение" if i == 0 else "Громкость"
-		ui.box(ui.page, rect, Color("#422823f8"), 44, ui.HONEY, 5)
-		ui.caption(ui.page, rect, title, 26, ui.PAPER, true)
-		ui.touch(ui.page, rect, title, show.bind(Mode.GUIDE if i == 0 else Mode.LEVELS))
-
 func change_step(next: int) -> void:
 	step = next
 
