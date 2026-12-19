@@ -1,5 +1,6 @@
 extends Control
 
+const Post = preload("res://window_mail_view.gd")
 const Visit = preload("res://hall_visit.gd")
 const FloorArt = preload("res://hall_floor.gd")
 const WALK := preload("res://assets/cast60.png")
@@ -37,6 +38,7 @@ func setup(ui, state:Visit) -> void:
 	scale = Vector2.ONE*zoom
 	position = Vector2(cx-360*zoom,top)
 	ui.page.add_child(self)
+	Post.perch(ui,state.mail,position,zoom)
 	for i in 3:
 		var b := Button.new()
 		b.flat = true

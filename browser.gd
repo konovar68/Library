@@ -38,9 +38,12 @@ func update(ui) -> void:
 		playing = not (ui.annals.opened and ui.annals.screen in [ui.annals.Screen.SETTINGS, ui.annals.Screen.TRANSFER])
 		topic = "Из дневника"
 		tip = "Загляните в каталог. В каждом томе можно оставить записку для следующего читателя."
+	elif atlas.mode == atlas.Page.LIVE and atlas.hall_state.mail.screen!=atlas.Hall.Post.Mail.Screen.CLOSED:
+		topic = "Почта у окна"
+		tip = "Прочитайте письмо и выберите портрет адресата. Все ответы сохраняются в альбоме."
 	elif atlas.mode == atlas.Page.LIVE:
 		topic = "Живой зал"
-		tip = "Коснитесь читателя, чтобы узнать о книге. Позовите Рыжика и погладьте его."
+		tip = "Коснитесь читателя, чтобы узнать о книге. Нажмите на воробья у окна, чтобы получить письмо."
 	elif atlas.mode == atlas.Page.REST and atlas.index >= 0:
 		topic = "Сказки Рыжика"
 		tip = "Звёздочкой отмечен прочитанный вариант. Откройте обе развязки одной сказки, чтобы получить жетон."

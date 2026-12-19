@@ -49,7 +49,9 @@ func select(i:int) -> void:
 	read=false
 
 func back() -> void:
-	if mode==Page.REST and quiet:
+	if mode==Page.LIVE and hall_state.mail.screen!=Hall.Post.Mail.Screen.CLOSED:
+		hall_state.mail.back()
+	elif mode==Page.REST and quiet:
 		quiet=false
 	elif mode==Page.REST and ending>=0:
 		select(index)
@@ -137,7 +139,10 @@ func draw(ui,top:float,bottom:float) -> void:
 		title(ui,cx,ui.size.y)
 		return
 	if mode==Page.LIVE:
-		Hall.new().setup(ui,hall_state)
+		if hall_state.mail.screen==Hall.Post.Mail.Screen.CLOSED:
+			Hall.new().setup(ui,hall_state)
+		else:
+			Hall.Post.draw(ui,hall_state.mail)
 		return
 	if mode==Page.REST:
 		rest(ui,Rect2(Vector2.ZERO,ui.size))

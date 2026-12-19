@@ -78,7 +78,72 @@ func hall_rules() -> void:
 		for j in 65: v.step(0.05,motion)
 		check(v.called and v.cat==Vector2(360,987), "summon cat")
 
+const Mail = preload("res://window_mail.gd")
+
+func mail_rules() -> void:
+	var model := Mail.new()
+	var story := Story.new()
+	var initial := story.world.tokens
+	var positions := {}
+	for week in [1,2]:
+		if week==2:
+			story.stage=Story.Stage.FINAL
+			story.next_week()
+		var end := Mail.count(week)
+		for j in range(0 if week==1 else Mail.REGULARS,end):
+			model.open(story)
+			var answer := model.current
+			var options := model.options.duplicate()
+			check(answer in options and answer<end and model.options.size()==3,"mail options")
+			positions[options.find(answer)] = true
+			var before := story.snapshot()
+			for i in options:
+				check(i<end and Mail.reader(i) and Mail.face(i)>=0,"mail reader")
+				if i!=answer: model.choose(story,i)
+			check(before==story.snapshot(),"no penalty")
+			model.back()
+			model.open(story)
+			check(model.current==answer and model.options==options,"same unanswered letter")
+			model.choose(story,answer)
+			model.choose(story,answer)
+			check(story.world.tokens==initial+j+1 and Mail.total(story.world.mail)==j+1,"one stamp per letter")
+			model.album()
+			model.reread(answer)
+			model.back()
+			check(model.screen==Mail.Screen.ALBUM,"album history")
+			model.back()
+			check(model.screen==Mail.Screen.RESPONSE,"back to response")
+		model.open(story)
+		check(model.screen==Mail.Screen.ALBUM and model.current==-1,"complete album")
+		model.back()
+		check(model.screen==Mail.Screen.CLOSED,"close album")
+	check(positions.size()==3,"answer placement")
+	var bad := Story.new().snapshot()
+	bad.world.mail=1<<Mail.REGULARS
+	check(not story.valid(bad),"no first week guest delivery")
+	bad.world.mail=1<<Mail.LETTERS.size()
+	check(not story.valid(bad),"invalid postmark")
+
+func check_mail_layout(post) -> void:
+	var size_pref = game.story.legacy.options[0]
+	var active = post.current
+	var prev = post.screen
+	for size in [0,1,2]:
+		game.story.legacy.options[0]=size
+		for i in Mail.LETTERS.size():
+			post.screen=Mail.Screen.RESPONSE
+			post.current=i
+			game.render()
+			for label in game.page.find_children("*","Label",true,false):
+				if label.text in [Mail.LETTERS[i][1],Mail.LETTERS[i][2]]:
+					check(label.get_minimum_size().y<=143 if label.text==Mail.LETTERS[i][1] else label.get_minimum_size().y<=130, "mail fits "+str(i))
+	post.current=active
+	post.screen=prev
+	game.story.legacy.options[0]=size_pref
+	game.render()
+
 func run() -> void:
+	mail_rules()
 	hall_rules()
 	rules()
 	shots+="%dx%d/" % [root.size.x,root.size.y]
@@ -101,6 +166,12 @@ func run() -> void:
 	cfg.save(save_path)
 	var upgraded:=Story.new()
 	check(upgraded.restore(save_path) and upgraded.world.fire==0 and upgraded.world.tales==0 and upgraded.world.rest_sound==0,"0.70.2 fireside migration")
+	var old_mail := t.snapshot()
+	old_mail.version = 27
+	old_mail.world.erase("mail")
+	cfg.set_value("game","shift",old_mail)
+	cfg.save(save_path)
+	check(upgraded.restore(save_path) and upgraded.snapshot()==t.snapshot(),"0.72.0 mail migration")
 	for key in ["tales","rest_sound"]:
 		var bad:=t.snapshot()
 		bad.world[key]=1 << (Fireside.TALES.size()*2) if key=="tales" else Fireside.SOUNDS.size()
@@ -130,6 +201,27 @@ func run() -> void:
 	check(live.visit.called, "cat call")
 	press("Погладить Рыжика")
 	check(live.selected==2, "pet cat")
+	var post = live.visit.mail
+	var position = live.visit.pos.duplicate()
+	press("Почта у окна")
+	await snap("Mail")
+	check_mail_layout(post)
+	var wrong = post.options[0] if post.options[0]!=post.current else post.options[1]
+	press(Mail.reader(wrong))
+	check(post.missed==wrong and game.story.world.mail==0,"retry letter")
+	press(Mail.reader(post.current))
+	check(post.screen==Mail.Screen.RESPONSE,"delivered")
+	var saved_mail := Story.new()
+	check(saved_mail.restore(save_path) and saved_mail.world.mail==1<<post.current,"mail autosaved")
+	press("Все ответы")
+	press(Mail.reader(post.current))
+	check(post.screen==Mail.Screen.REREAD,"read reply")
+	press("Назад")
+	press("Назад")
+	press("Следующее")
+	check(post.screen==Mail.Screen.LETTER,"next letter")
+	press("Назад")
+	check(game.page.get_node("LiveHall").visit.pos==position,"same hall after post")
 	press("Назад")
 	check(game.atlas.mode==P.TITLE and game.atlas.hall_state==null, "back to title")
 	press("Мой профиль")
@@ -226,6 +318,7 @@ func run() -> void:
 	check(stored.restore(game.save_path) and stored.world.rest_sound==1 and stored.world.tales==4095,"saved weather and all endings")
 	var transfer=preload("res://keepsake.gd")
 	check(transfer.decode(transfer.encode(stored)).world.tales==4095,"transfer collection")
+	check(transfer.decode(transfer.encode(saved_mail)).world.mail==saved_mail.world.mail,"transfer postmarks")
 	press("К камину")
 	press("Назад")
 	check(not game.sound.fire.playing,"fire stops")

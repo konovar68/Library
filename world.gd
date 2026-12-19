@@ -3,7 +3,7 @@ extends RefCounted
 const Catalog = preload("res://catalog.gd")
 const Life = preload("res://life.gd")
 const Fireside = preload("res://fireside.gd")
-const KEYS := ["library", "avatar", "quality", "battery", "seasonal", "fire", "rest_sound", "tales", "loans", "mistakes",
+const KEYS := ["library", "avatar", "quality", "battery", "seasonal", "fire", "rest_sound", "tales", "mail", "loans", "mistakes",
 	"regulars", "returned", "gifts", "tokens", "volumes", "streets", "purchases", "sown", "watered",
 	"basket", "vase", "parties", "host_day", "collar", "toy", "find_day", "lost", "chapter",
 	"riddle", "choices", "endings", "design", "sizes", "plans"]
@@ -15,6 +15,7 @@ var seasonal := 0
 var fire := 1
 var rest_sound := 0
 var tales := 0
+var mail := 0
 var loans := PackedInt32Array()
 var regulars := PackedInt32Array()
 var mistakes := 0
@@ -168,7 +169,7 @@ static func valid(d, shifts: int, life: Dictionary) -> bool:
 		if key not in ["loans","regulars","design","sizes","plans","sown","library"] and (not d.get(key) is int or d[key] < (-1 if key in ["returned","find_day","host_day"] else 0)):
 			return false
 	if not d.get("library") is String or d.library.length() > 22 or "\n" in d.library: return false
-	var limits := {"avatar":5,"quality":1,"battery":1,"seasonal":1,"fire":1,"rest_sound":Fireside.SOUNDS.size()-1,"tales":(1 << (Fireside.TALES.size() * 2)) - 1,"volumes":350,"streets":63,
+	var limits := {"mail":(1<<preload("res://window_mail.gd").LETTERS.size())-1,"avatar":5,"quality":1,"battery":1,"seasonal":1,"fire":1,"rest_sound":Fireside.SOUNDS.size()-1,"tales":(1 << (Fireside.TALES.size() * 2)) - 1,"volumes":350,"streets":63,
 		"purchases":63,"watered":63,"basket":63,"vase":63,"parties":63,"host_day":shifts,"find_day":shifts,
 		"returned":Catalog.BOOKS.size()-1,"collar":3,"toy":2,"lost":6,"chapter":10,"riddle":2,"endings":7,
 		"mistakes":2097151,"gifts":2097151}

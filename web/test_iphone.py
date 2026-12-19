@@ -55,6 +55,17 @@ def check(browser, device, url, server):
 
     tap(360, 465)
     page.wait_for_function('document.querySelector("#topic").textContent === "Живой зал"')
+    tap(360, 899)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Почта у окна"')
+    rect = page.locator('#canvas').bounding_box()
+    center = rect['height'] * 360 / rect['width']
+    tap(155, center - 105)  # First letter is addressed to Timur, on the right.
+    tap(560, center - 105)
+    post = 'Library.read("user://shift.cfg").includes(\'"mail": 32\')'
+    page.wait_for_function(post)
+    tap(360, center - 520)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Живой зал"')
+    print('Window mail delivery OK', flush=True)
     tap(500, 94)
     tap(165, 94)
     page.wait_for_function('document.querySelector("#topic").textContent === "Между полок"')
@@ -95,7 +106,7 @@ def check(browser, device, url, server):
     assert not page.locator('#intro').is_visible()
     tap(360, 273)
     page.wait_for_function('document.querySelector("#topic").textContent === "Просьба читателя"')
-    assert page.evaluate(book) and page.evaluate(collection)
+    assert page.evaluate(book) and page.evaluate(collection) and page.evaluate(post)
     print('Offline restart and selection OK', flush=True)
     context.close()
 

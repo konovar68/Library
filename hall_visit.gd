@@ -20,6 +20,7 @@ const LINES := [
 	},
 ]
 
+var mail := preload("res://window_mail.gd").new()
 var rng := RandomNumberGenerator.new()
 var phase := Phase.SEARCH
 var time := 0.0

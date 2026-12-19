@@ -142,7 +142,7 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		action.call()
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
 		var decorated: bool = before.seasons != story.seasons.snapshot() or before.rooms.progress != story.rooms.progress
-		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings or before.world.tales != story.world.tales
+		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings or before.world.tales != story.world.tales or before.world.mail != story.world.mail
 		sound.update(story, reading or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
 		var after := story.snapshot()
 		if before != after and atlas.mode!=atlas.Page.TITLE:
