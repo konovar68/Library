@@ -23,7 +23,7 @@ func setup(ui, state:Visit) -> void:
 	visit = state
 	animate = ui.story.legacy.options[1]
 	text_size = 25+2*(ui.story.legacy.options[0]-1)
-	if ui.story.effects: purr = ui.sound.pet
+	purr = pet.bind(ui)
 	var cx:float = ui.size.x/2
 	var h:float = ui.size.y
 	var zoom := minf(cx/360,(h-160)/1080)
@@ -66,6 +66,12 @@ func setup(ui, state:Visit) -> void:
 	call_button.pressed.connect(summon)
 	ui.page.add_child(call_button)
 	refresh()
+
+func pet(ui) -> void:
+	if ui.story.pet_day != ui.story.calendar_day and not ui.profiles.protected_file:
+		ui.story.pet()
+		ui.persist()
+	if ui.story.effects: ui.sound.pet()
 
 func summon() -> void:
 	visit.call_cat()

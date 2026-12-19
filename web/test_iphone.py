@@ -89,8 +89,13 @@ def check(browser, device, url, server):
     page.wait_for_function('document.querySelector("#topic").textContent === "У камина"')
     tap(360, 89)
     page.wait_for_function('document.querySelector("#topic").textContent === "Между полок"')
-    tap(360, 273)
-    page.wait_for_timeout(1200)
+    tap(360, center * 2 - 312)  # Новая игра с Рыжиком
+    guided = 'Library.read("user://shift.cfg").includes(\'"simple_menu": 1\')'
+    page.wait_for_function(guided)
+    tap(600, center * 2 - 262)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Задания"')
+    tap(360, 96)
+    page.wait_for_function('document.querySelector("#topic").textContent === "У стойки"')
     tap(136, 410)
     book = 'Library.read("user://shift.cfg").includes(\'"selected": 0\')'
     page.wait_for_function(book)
@@ -113,7 +118,7 @@ def check(browser, device, url, server):
     assert not page.locator('#intro').is_visible()
     tap(360, 273)
     page.wait_for_function('document.querySelector("#topic").textContent === "Просьба читателя"')
-    assert page.evaluate(book) and page.evaluate(collection) and page.evaluate(post)
+    assert page.evaluate(guided) and page.evaluate(book) and page.evaluate(collection) and page.evaluate(post)
     print('Offline restart and selection OK', flush=True)
     context.close()
 

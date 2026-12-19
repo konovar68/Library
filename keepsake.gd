@@ -18,9 +18,9 @@ static func decode(code:String):
 	var raw:=Marshalls.base64_to_raw(parts[3]).decompress(n,FileAccess.COMPRESSION_DEFLATE)
 	if raw.size()!=n: return null
 	var data=bytes_to_var(raw)
-	if not data is Dictionary or data.get("version") not in [24,25,26,27,28]: return null
+	if not data is Dictionary or data.get("version") not in [24,25,26,27,28,29]: return null
 	var candidate:=Story.new()
-	if data.version==28 and not candidate.valid(data): return null
+	if data.version==29 and not candidate.valid(data): return null
 	# Применяем ту же проверку и загрузку, что и при обычном запуске игры.
 	var cfg:=ConfigFile.new()
 	cfg.set_value("game","shift",data)

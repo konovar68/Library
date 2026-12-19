@@ -437,7 +437,7 @@ func check_forecast() -> void:
 	check(restored.restore(save_path), "load 0.6.0")
 	var now := restored.snapshot()
 	now.erase("weather")
-	old.version = 28
+	old.version = 29
 	old.debut = 3
 	now.erase("framed")
 	check(now == old, "0.6.0 save unchanged")
@@ -1302,6 +1302,7 @@ func check_cafe() -> void:
 	await capture("CafeChef")
 	press("Погладить Рыжика")
 	await capture("CafePurr")
+	s.pet()
 	check(not game.cafe.note.is_empty(), "chef reward")
 	for i in 9:
 		press(Friends.person(i).name)
@@ -2113,6 +2114,7 @@ func check_apartment() -> void:
 	press("Погладить Рыжика")
 	check(game.sound.purr.playing, "purr at home")
 	await capture("HomePet")
+	s.pet()
 	press("Кровать")
 	press("Полночь")
 	await capture("HomeLocked")

@@ -1,7 +1,9 @@
 extends RefCounted
 
 # Меню запоминает место только до возвращения за стойку.
-enum { HOME, LIBRARY, STORIES, COLLECTIONS, SETTINGS, SEARCH }
+enum { HOME, LIBRARY, STORIES, COLLECTIONS, SETTINGS, SEARCH, HELP, TASKS, PATH, BOOK, ARTICLE, SHELVES }
+var mentor := preload("res://mentor.gd").new()
+var trail := []
 const TABS := ["Главное", "Библиотека", "Истории", "Коллекции"]
 const GREEN := Color("#164d48")
 const PLUM := Color("#493153")
@@ -15,16 +17,47 @@ var page := 0
 
 func reset() -> void:
 	tab = HOME
+	trail.clear()
+	mentor.requested = false
 	close_overlay()
 
 func close_overlay() -> void:
-	overlay = -1
-	query = ""
-	page = 0
+	overlay = -1 if trail.is_empty() else trail.pop_back()
+	if overlay<0:
+		query = ""
+		page = 0
 
 func choose(i:int) -> void:
 	if i < SETTINGS: tab = i
-	else: overlay = i
+	else:
+		if overlay>=0: trail.append(overlay)
+		overlay = i
+
+func read(i:int) -> void:
+	mentor.article = i
+	choose(ARTICLE)
+
+func simple(ui) -> Array:
+	var s = ui.story
+	return [
+		["Моя смена",resume_hint(ui),10,mentor.resume.bind(ui,true)],
+		["Библиотека","Открыто мест · %d из 8" % mini(8,s.calendar_day),ui.atlas.Hall.HALL,choose.bind(PATH)],
+		["Задания","Сегодня готово · %d из 4" % mentor.progress(s).count(true),1,choose.bind(TASKS)],
+		["Рыжик","Погладить кота и найти закладки",ui.bulletin.scene(6),panel.bind(ui,ui.open_hideout)],
+		["Настройки","Звук, графика и текст",5,choose.bind(SETTINGS)]
+	]
+
+func help_rows(ui) -> Array:
+	var s = ui.story
+	var active:bool = s.lesson==s.Lesson.ACTIVE
+	return [
+		["Справочник","Ответы и переходы к разделам",10,choose.bind(BOOK)],
+		["Задания","Что делать дальше?",1,choose.bind(TASKS)],
+		["Завершить урок" if active else "Смена с Рыжиком","Подсказки во время игры",ui.bulletin.scene(6),mentor.stop.bind(ui) if active else mentor.start.bind(ui,true)],
+		["Обучение","Потренироваться без затрат",7,panel.bind(ui,ui.guide.show.bind(ui.guide.Mode.GUIDE))],
+		["Подсказки · "+("вкл" if s.idle_tips else "выкл"),"Советы после паузы в игре",2,ui.atlas.change.bind(s,"idle_tips",2)],
+		["Полное меню" if s.simple_menu else "Простое меню","Переключить вид меню",6,mentor.toggle_mode.bind(ui)]
+	]
 
 func panel(ui, action:Callable) -> void:
 	ui.settings = true
@@ -113,6 +146,9 @@ func directory(ui) -> Array:
 	all.append(["Библиотечный дворик","Расширение",8,panel.bind(ui,ui.yard.show),"двор"])
 	all.append(["Мастерская","Реставрация книг",5,panel.bind(ui,ui.workshop.show)])
 	all.append(["Помощники","Сотрудники библиотеки",2,panel.bind(ui,ui.team.show.bind(ui.story.staff)),"команда"])
+	all.append(["Справочник","Советы для новичков",10,choose.bind(BOOK),"помощь Рыжика"])
+	all.append(["Задания","Дела и подсказки на сегодня",7,choose.bind(TASKS),"цели"])
+	all.append(["Помощь","Вид меню и подсказки",ui.bulletin.scene(6),choose.bind(HELP),"простое меню"])
 	return all
 
 func resume_hint(ui) -> String:
@@ -133,33 +169,55 @@ func draw(ui) -> void:
 	ui.picture(preload("res://assets/live_hall.png"),Rect2(Vector2.ZERO,ui.size))
 	ui.box(ui.page,Rect2(Vector2.ZERO,ui.size),Color("#21182798"),0)
 	ui.box(ui.page,Rect2(cx-337,43,674,bottom-54),Color("#301e29ee"),32,GOLD,6)
-	var title := "Меню" if overlay<0 else ("Поиск" if overlay==SEARCH else "Настройки")
-	ui.caption(ui.page,Rect2(cx-306,58,324,74),title,38,CREAM,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	if overlay<0:
+	var basic:bool = ui.story.simple_menu and overlay<0
+	var title:String = {SEARCH:"Поиск",SETTINGS:"Настройки",HELP:"Помощь",TASKS:"Задания",PATH:"Библиотека",BOOK:"Справочник",ARTICLE:"Справочник",SHELVES:"Коллекции"}.get(overlay,"Меню")
+	ui.caption(ui.page,Rect2(cx-306,58,355,74),title,35,CREAM,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if basic:
+		ui.atlas.button(ui,Rect2(cx+56,57,263,78),"Помощь",choose.bind(HELP),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx-315,150,630,80),"Справочник",choose.bind(BOOK),GREEN,26)
+	elif overlay<0:
 		ui.atlas.button(ui,Rect2(cx+30,57,289,78),"Настройки",choose.bind(SETTINGS),PLUM,25)
-		ui.atlas.button(ui,Rect2(cx-316,150,632,80),"Поиск по игре",choose.bind(SEARCH),PLUM,26)
+		ui.atlas.button(ui,Rect2(cx-316,150,365,80),"Поиск по игре",choose.bind(SEARCH),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx+62,150,254,80),"Помощь",choose.bind(HELP),PLUM,25)
 		for i in TABS.size():
 			var r := Rect2(cx-316+(i%2)*320,244+(i/2)*82,312,76)
 			ui.box(ui.page,r,GOLD if tab==i else GREEN,14)
 			ui.caption(ui.page,r,TABS[i],24,PLUM if tab==i else CREAM,true)
 			ui.touch(ui.page,r,TABS[i],choose.bind(i))
 	else:
-		ui.atlas.button(ui,Rect2(cx+30,57,289,78),"К меню",close_overlay,PLUM,25)
+		ui.atlas.button(ui,Rect2(cx+56,57,263,78),"К меню" if trail.is_empty() else "Назад",close_overlay,PLUM,25)
 	var resume := Rect2(cx-330,bottom,660,114)
 	ui.box(ui.page,resume,GREEN,32,GOLD,6)
-	ui.caption(ui.page,Rect2(cx-310,bottom+7,620,54),"Продолжить",33,CREAM,true)
+	var label := "Свернуть" if overlay==TASKS else "Продолжить"
+	ui.caption(ui.page,Rect2(cx-310,bottom+7,620,54),label,33,CREAM,true)
 	ui.caption(ui.page,Rect2(cx-312,bottom+59,624,45),resume_hint(ui),25,GOLD)
-	ui.touch(ui.page,resume,"Продолжить",ui.atlas.go.bind(ui.atlas.Page.CLOSED))
-	if overlay==SEARCH:
+	ui.touch(ui.page,resume,label,mentor.resume.bind(ui))
+	if basic:
+		draw_rows(ui,simple(ui),248,bottom-138,5)
+		ui.atlas.button(ui,Rect2(cx-306,bottom-118,612,83),"Полное меню",mentor.toggle_mode.bind(ui),PLUM,26)
+	elif overlay==TASKS: mentor.tasks(ui,cx,bottom)
+	elif overlay==PATH: mentor.path(ui,cx,bottom)
+	elif overlay==ARTICLE: mentor.read_article(ui,cx,bottom)
+	elif overlay==SHELVES: draw_rows(ui,sections(ui,COLLECTIONS),154,bottom-24)
+	elif overlay==BOOK:
+		var list := []
+		for i in mentor.ARTICLES.size():
+			var item:Array = mentor.ARTICLES[i]
+			list.append([item[0],item[2],item[3],read.bind(i)])
+		draw_rows(ui,list,154,bottom-24)
+	elif overlay==HELP:
+		draw_rows(ui,help_rows(ui),154,bottom-24)
+	elif overlay==SEARCH:
 		search_field(ui,cx)
 	else:
 		if overlay==SETTINGS:
-			ui.atlas.button(ui,Rect2(cx-316,150,632,80),"К заставке",ui.atlas.go.bind(ui.atlas.Page.TITLE),GREEN,26)
+			ui.atlas.button(ui,Rect2(cx-316,150,314,80),"К заставке",ui.atlas.go.bind(ui.atlas.Page.TITLE),GREEN,24)
+			ui.atlas.button(ui,Rect2(cx+10,150,306,80),"Помощь",choose.bind(HELP),GREEN,24)
 		draw_rows(ui,sections(ui,tab if overlay<0 else overlay),y,bottom-24)
 
-func draw_rows(ui, items:Array, top:float, bottom:float) -> void:
+func draw_rows(ui, items:Array, top:float, bottom:float, count:=ROWS) -> void:
 	var cx:float = ui.size.x/2
-	var step := (bottom-top)/ROWS
+	var step := (bottom-top)/count
 	for i in items.size():
 		var entry:Array = items[i]
 		var y := top+i*step

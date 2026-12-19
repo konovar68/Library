@@ -104,17 +104,21 @@ func title(ui,cx:float,h:float) -> void:
 	var d=ui.story.world
 	ui.picture(preload("res://assets/welcome.png"),Rect2(0,0,ui.size.x,h))
 	if d.quality and ui.story.legacy.options[1]: ui.page.add_child(Motion.new(Motion.Kind.CURTAINS,Rect2(0,0,ui.size.x,h)))
-	ui.box(ui.page,Rect2(cx-310,107,620,194),COCOA,46,GOLD,9)
-	ui.caption(ui.page,Rect2(cx-285,127,570,47),"БИБЛИОТЕКА",23,GOLD,true)
-	for side in [-1, 1]:
-		ui.star(Vector2(cx + side * 133, 150), 11)
-	ui.caption(ui.page,Rect2(cx-296,172,592,109),d.library if d.library else "Между полок",48 if d.library.length()<15 else 34,ui.PAPER,true)
+	var welcome:bool = ui.story.lesson==ui.Story.Lesson.NEW and not ui.profiles.protected_file
+	if welcome:
+		nav.mentor.invite(ui,cx)
+	else:
+		ui.box(ui.page,Rect2(cx-310,107,620,194),COCOA,46,GOLD,9)
+		ui.caption(ui.page,Rect2(cx-285,127,570,47),"БИБЛИОТЕКА",23,GOLD,true)
+		for side in [-1, 1]:
+			ui.star(Vector2(cx + side * 133, 150), 11)
+		ui.caption(ui.page,Rect2(cx-296,172,592,109),d.library if d.library else "Между полок",48 if d.library.length()<15 else 34,ui.PAPER,true)
 	var y:=h-406
 	button(ui,Rect2(cx-177,y-106,354,87),"Живой зал",go.bind(Page.LIVE),PLUM,28)
 	ui.box(ui.page,Rect2(cx-320,y,640,327),COCOA,36,GOLD,10)
 	ui.caption(ui.page,Rect2(cx-300,y+9,600,76),ui.save_warning if ui.save_warning else "%s  ·  Неделя %d  ·  День %d" % [ui.Seasons.NAMES[ui.story.season],ui.story.week,ui.story.day],25,ui.PAPER,true)
 	if not ui.profiles.protected_file:
-		row(ui,y+89,"Открыть библиотеку",go.bind(Page.CLOSED))
+		row(ui,y+89,"Играть без обучения" if welcome else "Открыть библиотеку",nav.mentor.start.bind(ui,false))
 	pair(ui,y+200,0,"Мой профиль",go.bind(Page.PROFILE),true)
 	pair(ui,y+200,1,"У камина",go.bind(Page.REST))
 

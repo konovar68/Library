@@ -508,6 +508,7 @@ func render() -> void:
 		if story.stage==Stage.SHOP or story.stage==Stage.HALL:
 			atlas.button(self,Rect2(155,155,161,82),"Вечер",hearth.open.bind(hearth.DAY),VIOLET,24)
 		draw_ending(center, top, bottom)
+		atlas.nav.mentor.coach(self,top)
 		return
 
 	honors.counter(self, w, desk)
@@ -524,6 +525,7 @@ func render() -> void:
 		friends.badge(self, friend_id, 255)
 	if story.stage == Stage.REQUEST and story.week > 1:
 		mail.badge(self, w)
+	atlas.nav.mentor.badge(self)
 	var face:int=story.reader.portrait
 	if story.stage==Stage.REQUEST and story.world.loans[face]>=0:
 		var r:=Rect2(19,342,171,76)
@@ -589,6 +591,7 @@ func render() -> void:
 	else:
 		var question: String = "Вспомнить просьбу" if story.line == Story.Line.HINT else story.reader.question
 		action_button(center - 318, bottom, 636, question, story.ask)
+	atlas.nav.mentor.coach(self,top)
 
 func draw_ledge(w: float, shelf: float) -> void:
 	box(page, Rect2(0, shelf, w, 40), Color("#502a20"), 0, Color.TRANSPARENT, 10)
@@ -949,6 +952,8 @@ func restart() -> void:
 	confirming_reset = false
 	var previous := story
 	story = Story.new()
+	story.simple_menu = previous.simple_menu
+	story.idle_tips = previous.idle_tips
 	story.legacy.options=previous.legacy.options.duplicate()
 	story.world.library=previous.world.library
 	story.world.avatar=previous.world.avatar
@@ -1065,6 +1070,7 @@ func open_hideout(index := -1) -> void:
 	bookmark_index = index
 
 func pet_cat() -> void:
+	story.pet()
 	habit = (habit + 1) % Ginger.HABITS.size()
 	if story.effects:
 		sound.pet()

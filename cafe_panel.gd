@@ -94,6 +94,7 @@ func back() -> void:
 		opened = false
 
 func pet(ui) -> void:
+	ui.story.pet()
 	note = "Мур-р! Из-под лап Рыжика разлетелись золотые искорки."
 	if ui.story.effects:
 		ui.sound.pet()

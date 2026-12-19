@@ -255,7 +255,8 @@ func run() -> void:
 	await snap("Slots")
 	press("Назад")
 	press("Назад")
-	press("Открыть библиотеку")
+	press("Играть без обучения")
+	check(game.story.lesson==Story.Lesson.DONE and not game.story.simple_menu,"skip guided shift")
 	var s:Story=game.story
 	var d=s.world
 	for j in 2: pass_shift(s)

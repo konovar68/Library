@@ -34,6 +34,17 @@ const PAID := [Stage.HALL, Stage.MORNING, Stage.MEMORY, Stage.FINAL, Stage.GALLE
 enum Mood { HAPPY, SURPRISED, DISAPPOINTED }
 enum Line { REQUEST, HINT, FEEDBACK }
 
+enum Lesson { NEW, ACTIVE, DONE }
+var lesson := Lesson.NEW
+var simple_menu := 0
+var idle_tips := 1
+var pet_day := 0
+var calendar_day: int:
+	get: return (week - 1) * DAYS + day
+
+func pet() -> void:
+	pet_day = calendar_day
+
 var life := Life.new()
 var order := Schedule.generate()
 var restoration := Restoration.new()
@@ -277,6 +288,7 @@ func buy() -> void:
 	if stage == Stage.SHOP and decor >= 0 and stars >= PRICE:
 		choices = (choices & ~(1 << (day - 1))) | (decor << (day - 1))
 		stage = Stage.HALL
+		if lesson == Lesson.ACTIVE: lesson = Lesson.DONE
 		staff.finish(self)
 		legacy.close_day(self)
 
@@ -297,7 +309,8 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 28, "hearth":hearth.snapshot(), "era":era.snapshot(), "legacy": legacy.snapshot(), "world": world.snapshot(), "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
+	return {"version": 29, "lesson":lesson, "simple_menu":simple_menu, "idle_tips":idle_tips, "pet_day":pet_day,
+		"hearth":hearth.snapshot(), "era":era.snapshot(), "legacy": legacy.snapshot(), "world": world.snapshot(), "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
 		"music": music, "effects": effects, "visitor": visitor, "stage": stage, "line": line,
@@ -428,8 +441,16 @@ func restore(path: String) -> bool:
 	if data.get("version")==27 and data.get("world") is Dictionary:
 		data.version=28
 		data.world.mail=0
+	if data.get("version")==28:
+		# Старые профили сохраняют полное меню, без повторного приглашения.
+		data.version=29
+		data.merge({"lesson":Lesson.DONE, "simple_menu":0, "idle_tips":1, "pet_day":0})
 	if not valid(data):
 		return false
+	lesson = data.lesson
+	simple_menu = data.simple_menu
+	idle_tips = data.idle_tips
+	pet_day = data.pet_day
 	seasons.progress = data.seasons.progress
 	seasons.layout = data.seasons.layout
 	seasons.hanging = data.seasons.hanging
@@ -498,7 +519,11 @@ func valid(data: Dictionary) -> bool:
 			return false
 	elif not Night.valid(data.order, saved_wave):
 		return false
-	if data.version != 28 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.lesson not in [Lesson.NEW,Lesson.ACTIVE,Lesson.DONE] or data.simple_menu not in [0,1] or data.idle_tips not in [0,1]:
+		return false
+	if data.pet_day < 0 or data.pet_day > (data.week-1)*DAYS+data.day:
+		return false
+	if data.version != 29 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if not Afterword.valid(data.get("afterword"), data.mystery.endings):
 		return false

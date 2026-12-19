@@ -55,6 +55,7 @@ func install(ui) -> void:
 			ui.sound.bell.play()
 
 func pet(ui) -> void:
+	ui.story.pet()
 	petted = true
 	if ui.story.effects:
 		ui.sound.pet()
