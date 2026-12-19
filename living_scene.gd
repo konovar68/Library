@@ -79,6 +79,13 @@ func _draw() -> void:
 			var wash := Color("#ffc36f").lerp(Color("#fff2dd"),minf(1,light)).lerp(Color("#593471"),maxf(0,light-1))
 			wash.a = 0.09 - 0.07*minf(1,light) + 0.17*maxf(0,light-1)
 			draw_rect(Rect2(Vector2.ZERO,size),wash)
+			if light<1.6:
+				# Свет из высоких окон плавно смещается от утра к вечеру.
+				var run:=Vector2(size.x*(0.29-0.16*light+0.009*sin(t*0.44)),size.y)
+				for k in 3:
+					var edge:=Vector2(size.x*(0.03+0.13*k),0)
+					var band:=Vector2(size.x*0.11,0)
+					draw_colored_polygon(PackedVector2Array([edge,edge+band,edge+run+band,edge+run]),Color(1.0,0.87,0.56,(1.6-light)*0.024))
 			if light>1.0:
 				for ring in 9:
 					draw_circle(size*Vector2(0.13,0.51),24+ring*16+3*sin(t*4.7),Color(1.0,0.65,0.13,(light-1)*0.024))

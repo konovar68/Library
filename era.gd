@@ -230,7 +230,7 @@ static func array_ok(a,n:int,lo:int,hi:int) -> bool:
 	return true
 
 static func layout(a,b) -> bool:
-	return array_ok(a,24,-1,255) and array_ok(b,4,0,3)
+	return array_ok(a,24,-1,415) and array_ok(b,4,0,3)
 
 static func valid(d,shifts:int) -> bool:
 	if not d is Dictionary: return false

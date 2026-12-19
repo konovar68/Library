@@ -270,7 +270,7 @@ func run() -> void:
 	press("Меню")
 	await snap("Menu")
 	var shift := s.snapshot()
-	press("Библиотека")
+	press("Места и друзья")
 	press("Поиск по игре")
 	press("Дальше")
 	press("Раньше")
@@ -343,7 +343,7 @@ func run() -> void:
 	press("К камину")
 	press("Назад")
 	check(not game.sound.fire.playing,"fire stops")
-	press("Истории")
+	press("Кампании")
 	press("Полночь")
 	for run_id in 3:
 		for j in 10:
@@ -358,7 +358,7 @@ func run() -> void:
 				s=game.story
 				d=s.world
 				press("Меню")
-				press("Истории")
+				press("Кампании")
 				press("Полночь")
 			press(a[7+int(j<run_id*5)])
 			check(s.valid(s.snapshot()),"chapter saves")

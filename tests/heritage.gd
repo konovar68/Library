@@ -72,7 +72,7 @@ func run() -> void:
 	game.render()
 	press("Меню")
 	await snap("NewMenu")
-	press("Истории")
+	press("Кампании")
 	press("Наследие")
 	await snap("Hub")
 	press("Город")

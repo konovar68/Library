@@ -110,7 +110,7 @@ func run() -> void:
 	game.render()
 	press("Меню")
 	await snap("Menu")
-	press("Истории")
+	press("Кампании")
 	press("Летопись")
 	await snap("Home")
 	press("Мечты")
@@ -128,7 +128,7 @@ func run() -> void:
 	while s.reader.portrait==0: pass_shift(s)
 	game.render()
 	press("Меню")
-	press("Истории")
+	press("Кампании")
 	press("Летопись")
 	press("Мечты")
 	for i in 9:

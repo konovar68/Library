@@ -113,6 +113,7 @@ func title(ui,cx:float,h:float) -> void:
 		for side in [-1, 1]:
 			ui.star(Vector2(cx + side * 133, 150), 11)
 		ui.caption(ui.page,Rect2(cx-296,172,592,109),d.library if d.library else "Между полок",48 if d.library.length()<15 else 34,ui.PAPER,true)
+	button(ui,Rect2(cx+105,h-597,190,69),"Русский" if ui.story.festival.f.language else "English",ui.switch_language,PLUM,23)
 	var y:=h-406
 	button(ui,Rect2(cx-177,y-106,354,87),"Живой зал",go.bind(Page.LIVE),PLUM,28)
 	ui.box(ui.page,Rect2(cx-320,y,640,327),COCOA,36,GOLD,10)

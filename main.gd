@@ -6,6 +6,8 @@ var detail_material := ShaderMaterial.new()
 var profiles := preload("res://profiles.gd").new()
 const Wander=preload("res://stage60.gd")
 const Breeze=preload("res://breeze.gd")
+var year:=preload("res://year_view.gd").new()
+var english:=preload("res://english.gd").new()
 var district:=preload("res://district_view.gd").new()
 var hearth:=preload("res://hearth_view.gd").new()
 var heritage:=preload("res://heritage.gd").new()
@@ -109,8 +111,16 @@ func box(parent: Control, rect: Rect2, color: Color, radius := 0, border := Colo
 	panel.mouse_filter = MOUSE_FILTER_IGNORE
 	return panel
 
+func localize(value:String) -> String:
+	return english.translate_line(value) if story.festival.f.language else value
+
+func switch_language() -> void:
+	story.festival.f.language^=1
+	persist()
+
 func caption(parent: Control, rect: Rect2, value: String, points: int, color: Color, serif := false) -> Label:
 	var label := Label.new()
+	if story.festival.f.contrast: color=Color.WHITE if color.get_luminance()>0.46 else Color.BLACK
 	if serif:
 		label.add_theme_font_override("font", SERIF)
 	if not serif and points>=22:
@@ -123,17 +133,18 @@ func caption(parent: Control, rect: Rect2, value: String, points: int, color: Co
 	parent.add_child(label)
 	label.position = rect.position
 	label.size = rect.size
-	label.text = value
-	if story.legacy.options[0]==2 and not serif:
+	label.text = localize(value)
+	if story.legacy.options[0]==2 or story.festival.f.language:
 		while points>20 and label.get_minimum_size().y>rect.size.y:
 			points-=1
 			label.add_theme_font_size_override("font_size",points)
+		label.size=rect.size
 	return label
 
 func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> void:
 	var button := Button.new()
 	button.flat = true
-	button.accessibility_name = title
+	button.accessibility_name = localize(title)
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	parent.add_child(button)
 	button.position = rect.position
@@ -141,6 +152,9 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 	button.pressed.connect(func():
 		var before := story.snapshot()
 		action.call()
+		if year.opened:
+			for j in 10:
+				if year.screen==year.ROUTES[j][2]: story.festival.f.hints[j]=story.calendar_day
 		var page_turned: bool = before.selected != story.selected or before.weather.selected != story.weather.selected
 		var decorated: bool = before.seasons != story.seasons.snapshot() or before.rooms.progress != story.rooms.progress
 		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings or before.world.tales != story.world.tales or before.world.mail != story.world.mail
@@ -274,8 +288,8 @@ func render() -> void:
 	Engine.max_fps = 30 if story.world.battery else 60
 	var resting := atlas.mode==atlas.Page.REST
 	sound.ambience(story,resting)
-	var screen := str([district.opened,district.screen,hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
-	if not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
+	var screen := str([year.opened,year.screen,district.opened,district.screen,hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
+	if not year.exporting and not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
 		var tween := page.create_tween().set_parallel()
 		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
 		if last_book!=story.selected or atlas.mode==atlas.Page.BOOKS:
@@ -284,7 +298,11 @@ func render() -> void:
 		sound.plank.play()
 	last_book=story.selected
 	last_screen=screen
-	sound.special(story,heritage,district.music())
+	sound.special(story,heritage,year.music() if year.opened else district.music())
+	if year.opened:
+		sound.listen(-1)
+		year.draw(self)
+		return
 	if district.opened:
 		sound.listen(-1)
 		district.draw(self)
@@ -521,6 +539,12 @@ func render() -> void:
 
 	honors.counter(self, w, desk)
 	if story.stage==Stage.REQUEST:
+		if story.statuette<0:
+			var again:=story.festival.next(story)
+			if story.festival.f.visitor:
+				atlas.button(self,Rect2(w-202,322,183,76),"Герой книги",year.show.bind(year.READ),TEAL,22)
+			elif again>=0:
+				atlas.button(self,Rect2(w-202,322,183,76),"Встреча",year.show.bind(year.RETURNS,again),VIOLET,23)
 		atlas.button(self,Rect2(155,155,161,82),"Мой день",hearth.open,TEAL,23)
 	elif story.hearth.last_find==Story.Life.day(story) and story.hearth.active>=0:
 		atlas.button(self,Rect2(155,155,161,82),"Находка",hearth.open.bind(hearth.LOST,story.hearth.active),VIOLET,23)
@@ -852,6 +876,10 @@ func draw_room(w: float, desk: float, count: int) -> void:
 		box(page, Rect2(center.x - 1, 0, 2, rect.position.y + side * 0.12), Color("#e0ae61"))
 		ornament(Seasons.art(story.seasons.hanging, true), rect)
 		page.get_child(-1).name = "SeasonCharm"
+	if story.festival.f.gift:
+		var gift_box:=Rect2(w/2-48,base*0.49,96,96)
+		box(page,gift_box.grow(5),HONEY,5)
+		picture(year.art(self,story.festival.f.gift+7),gift_box)
 	if story.framed >= 0:
 		var side := minf(131, base * 0.26)
 		var center := Vector2(w / 2 - width * 0.195, base * 0.72)
@@ -981,7 +1009,9 @@ func deselect() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if browser and atlas.mode == atlas.Page.TITLE: return
-		if district.opened:
+		if year.opened:
+			year.back()
+		elif district.opened:
 			district.back()
 		elif hearth.opened:
 			hearth.back()
@@ -1223,7 +1253,7 @@ func draw_window_guest(cx: float, top: float, bottom: float, shelf: float, card_
 		action_button(cx - 288, bottom, 576, "К окну", weather.back)
 
 func _input(event:InputEvent) -> void:
-	if hearth.opened or district.opened: return
+	if year.opened or hearth.opened or district.opened: return
 	var reading:=heritage.opened and heritage.screen==heritage.LIFE
 	var catalogue:=not heritage.opened and atlas.mode==atlas.Page.BOOKS
 	if not (reading or catalogue) or heritage.exporting: return

@@ -4,7 +4,7 @@ extends RefCounted
 enum { HOME, LIBRARY, STORIES, COLLECTIONS, SETTINGS, SEARCH, HELP, TASKS, PATH, BOOK, ARTICLE, SHELVES, PINS }
 var mentor := preload("res://mentor.gd").new()
 var trail := []
-const TABS := ["Главное", "Библиотека", "Истории", "Коллекции"]
+const TABS := ["Главное", "Места и друзья", "Кампании", "Коллекции"]
 const GREEN := Color("#164d48")
 const PLUM := Color("#493153")
 const GOLD := Color("#ffd88d")
@@ -153,6 +153,8 @@ func directory(ui) -> Array:
 	all.append(["Размер и копии","Масштаб и история сохранений",12,ui.district.open.bind(ui.district.COPIES),"настройки профиль резерв"])
 	for i in ui.district.TITLES.size():
 		all.append([ui.district.TITLES[i],"Город читателей",6,ui.district.open.bind(i)])
+	for route in ui.year.ROUTES:
+		all.append([route[0],route[1],11,ui.year.show.bind(route[2])])
 	for i in all.size():
 		if all[i].size()==4: all[i].append("")
 		all[i].append(i)
@@ -200,12 +202,22 @@ func draw(ui) -> void:
 			ui.touch(ui.page,r,TABS[i],choose.bind(i))
 	else:
 		ui.atlas.button(ui,Rect2(cx+56,57,263,78),"К меню" if trail.is_empty() else "Назад",close_overlay,PLUM,25)
-	var resume := Rect2(cx-330,bottom,660,114)
-	ui.box(ui.page,resume,GREEN,32,GOLD,6)
-	var label := "Свернуть" if overlay==TASKS else "Продолжить"
-	ui.caption(ui.page,Rect2(cx-310,bottom+7,620,54),label,33,CREAM,true)
-	ui.caption(ui.page,Rect2(cx-312,bottom+59,624,45),resume_hint(ui),25,GOLD)
-	ui.touch(ui.page,resume,label,mentor.resume.bind(ui))
+	if overlay<0:
+		var labels:=["Библиотека","Город","Стойка","Истории","Профиль"]
+		var routes:=[ui.year.LIB,ui.year.CITY,-1,ui.year.STORIES,ui.year.ME]
+		for k in 5:
+			var r:=Rect2(cx-331+k*133,bottom,130,114)
+			ui.box(ui.page,r,GREEN if k==2 else PLUM,21,GOLD,4)
+			ui.picture(ui.year.place([0,5,2,13,11][k]),Rect2(r.position.x+29,bottom+10,72,52))
+			ui.caption(ui.page,Rect2(r.position.x,bottom+62,130,45),labels[k],16 if k==0 else 21,CREAM,true)
+			ui.touch(ui.page,r,"Продолжить" if k==2 else "Раздел · "+labels[k],mentor.resume.bind(ui) if k==2 else ui.year.show.bind(routes[k]))
+	else:
+		var resume := Rect2(cx-330,bottom,660,114)
+		ui.box(ui.page,resume,GREEN,32,GOLD,6)
+		var label := "Свернуть" if overlay==TASKS else "Продолжить"
+		ui.caption(ui.page,Rect2(cx-310,bottom+7,620,54),label,33,CREAM,true)
+		ui.caption(ui.page,Rect2(cx-312,bottom+59,624,45),resume_hint(ui),25,GOLD)
+		ui.touch(ui.page,resume,label,mentor.resume.bind(ui))
 	if basic:
 		draw_rows(ui,simple(ui),248,bottom-138,5)
 		ui.atlas.button(ui,Rect2(cx-306,bottom-118,612,83),"Полное меню",mentor.toggle_mode.bind(ui),PLUM,26)
@@ -330,8 +342,8 @@ func results(ui) -> void:
 	var rest := []
 	var term := normalized(query)
 	for item in directory(ui):
-		if term == normalized(item[0]): exact.append(item)
-		elif term.is_empty() or term in normalized(item[0]): matches.append(item)
+		if term == normalized(ui.localize(item[0])) or term==normalized(item[0]): exact.append(item)
+		elif term.is_empty() or term in normalized(item[0]) or term in normalized(ui.localize(item[0])): matches.append(item)
 		elif term in normalized(item[1]+" "+item[4] if item.size()>4 else item[1]): rest.append(item)
 	matches = exact + matches + rest
 	if matches.is_empty():

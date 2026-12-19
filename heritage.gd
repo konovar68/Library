@@ -12,7 +12,7 @@ const GOLD:=Color("#ffdb91")
 enum { HOME, CITY, BOOKS, BONDS, CAT, WORLDS, ROOM, DAYS, STORY, YEARS, LIFE, GOALS, FRIENDS }
 const NAMES:=["Наследие","Город","Формуляры","Знакомства","Рыжик","Миры","Интерьер","Праздники","Последняя страница","Поколения","Моя жизнь","Достижения","Зверинец"]
 const TILES:=[15,5,7,14,6,0,6,12,7,15,8,1,2]
-const KEY:=["Кресла","Столы","Шкафы","Лампы","Растения","Антиквариат","Диваны","Игрушки"]
+const KEY:=["Кресла","Столы","Шкафы","Лампы","Растения","Антиквариат","Диваны","Игрушки","Стулья","Музыка","Диковинки","Светильники","Стеллажи"]
 const GIFTS:=[34,50,42,30,56,31,44]
 const NOTES:=["Тут я впервые засмеялась вслух.","Читал на веранде, пока не взошла луна.","Бабушка знала другой конец этой сказки.","У этой главы ритм вальса.","Вот бы увидеть эту улицу через объектив!","Возьму с собой в поход.","Оставлю тут лепесток на память.","Я слышу в этих строках колокол.","Вернусь весной, когда расцветёт сад."]
 var opened:=false
@@ -406,11 +406,14 @@ func rotate() -> void:
 
 func choose_piece(i:int) -> void:
 	var k:=[35,41,40,32,63].find(i)
-	if k>=0 and e.quests[k]<3:
+	if i in range(80,86) and not s.festival.f.free and s.festival.f.worlds[i-80]<3:
+		note="Пройдите книжный мир № "+str(i-79)
+		return
+	if k>=0 and e.quests[k]<3 and not s.festival.f.free:
 		note="Откройте мир «"+T.WORLDS[k][0]+"»"
 		return
 	k=GIFTS.find(i)
-	if k>=0 and not e.feasts&(1<<k):
+	if k>=0 and not s.festival.f.free and not e.feasts&(1<<k):
 		note="Награда · "+T.PARTIES[k][0]
 		return
 	chosen=i
@@ -443,8 +446,8 @@ func room() -> void:
 		line(-222,156,"Библиотека открыта",true,30)
 		line(-58,222,"Посетители сами выбирают места. Добавьте кресла или диваны, чтобы пригласить до трёх читателей.")
 	else:
-		group%=8
-		for i in 2: ui.atlas.button(ui,Rect2(cx-300+476*i,y-274,124,80),["‹","›"][i],set.bind("group",posmod(group+2*i-1,8)))
+		group%=KEY.size()
+		for i in 2: ui.atlas.button(ui,Rect2(cx-300+476*i,y-274,124,80),["‹","›"][i],set.bind("group",posmod(group+2*i-1,KEY.size())))
 		line(-270,74,KEY[group],true,23)
 		for j in 8:
 			var id:=group*8+j

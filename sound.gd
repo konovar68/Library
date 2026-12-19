@@ -23,6 +23,7 @@ var purr := AudioStreamPlayer.new()
 var steps:=AudioStreamPlayer.new()
 var wind:=AudioStreamPlayer.new()
 const EXTRA=[preload("res://assets/bells60.ogg"),preload("res://assets/river60.ogg"),preload("res://assets/ink60.ogg"),preload("res://assets/petals60.ogg"),preload("res://assets/lawn60.ogg"),preload("res://assets/market60.ogg"),preload("res://assets/lights60.ogg"),preload("res://assets/paws60.ogg"),preload("res://assets/snowfall60.ogg")]
+var crowd:=AudioStreamPlayer.new()
 var custom:=-1
 
 func special(story,h,room:=-1) -> void:
@@ -36,6 +37,10 @@ func special(story,h,room:=-1) -> void:
 	if next!=custom:
 		custom=next
 		update(story)
+	crowd.volume_db=-31+effects_gain
+	if story.effects and room in [9,11]:
+		if not crowd.playing: crowd.play()
+	else: crowd.stop()
 	steps.volume_db=-18+effects_gain
 	wind.volume_db=-29+effects_gain
 	if h.opened and story.effects and h.screen==h.CITY:
@@ -44,6 +49,8 @@ func special(story,h,room:=-1) -> void:
 	if not story.effects: steps.stop()
 
 func _ready() -> void:
+	crowd.stream=preload("res://assets/crowd100.ogg")
+	add_child(crowd)
 	steps.stream=preload("res://assets/steps60.ogg")
 	wind.stream=preload("res://assets/wind60.ogg")
 	add_child(steps)
@@ -111,7 +118,7 @@ func update(story, turn_page := false) -> void:
 	thread.volume_db = -11 + effects_gain
 	var track = SEASONAL[story.season] if story.world.seasonal else TRACKS[story.track]
 	if custom>=EXTRA.size():
-		track=load("res://assets/"+["quay","nocturne","lanterns"][custom-EXTRA.size()]+".ogg")
+		track=load("res://assets/"+["quay","nocturne","lanterns","king100","sky100","deep100","oak100","spell100","rail100"][custom-EXTRA.size()]+".ogg")
 	elif custom>=0: track=EXTRA[custom]
 	if music.stream != track:
 		music.stop()

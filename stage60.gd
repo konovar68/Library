@@ -14,12 +14,22 @@ var target:=0
 var era
 var moving:=true
 var stuff:Texture2D
+var addition:Texture2D
 
 static func sprite(id:int) -> AtlasTexture:
 	return Rooms.tile(CAST,Vector2(id%4,id/4),Vector2(4,4))
 
 static func item(id:int) -> AtlasTexture:
 	var tex:=AtlasTexture.new()
+	if id>=64:
+		var row:=id/8-8
+		var col:=id%8
+		var xs:=[0,198,397,594,791,990,1188,1395,1586]
+		var ys:=[0,208,416,607,800,992]
+		tex.atlas=load("res://assets/objects100.png")
+		tex.region=Rect2(xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row]).grow(-2)
+		tex.filter_clip=true
+		return tex
 	tex.atlas=load("res://assets/design60.png")
 	tex.region=Rect2(id%8*156.75,ROWS[id/8],156.75,ROWS[id/8+1]-ROWS[id/8]).grow(-3)
 	tex.filter_clip=true
@@ -71,10 +81,14 @@ func room() -> void:
 		if value<0: continue
 		var id:=value/4
 		var at:=Vector2(i%6+0.5,i/6+0.5)*grid_size
-		if id<8 or id in range(48,56): chairs.append(at)
+		if id<8 or id in range(48,56) or id in range(64,72): chairs.append(at)
 		var h:=minf(grid_size.x,grid_size.y)*0.97
 		draw_set_transform(at,(value%4)*PI/2)
-		draw_texture_rect_region(stuff,Rect2(-h/2,-h/2,h,h),Rect2(id%8*156.75,ROWS[id/8],156.75,ROWS[id/8+1]-ROWS[id/8]).grow(-3))
+		if id>=64:
+			var pic:=item(id)
+			addition=pic.atlas
+			draw_texture_rect_region(addition,Rect2(-h/2,-h/2,h,h),pic.region)
+		else: draw_texture_rect_region(stuff,Rect2(-h/2,-h/2,h,h),Rect2(id%8*156.75,ROWS[id/8],156.75,ROWS[id/8+1]-ROWS[id/8]).grow(-3))
 	draw_set_transform(Vector2.ZERO)
 	if variant==-2:
 		for j in mini(3,chairs.size()):

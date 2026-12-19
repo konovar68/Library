@@ -168,6 +168,7 @@ func offer(i:int,k:int) -> void:
 	if d.recommend(i,k):
 		result=i
 		note=d.recall(i,d.visits(i)-1)
+		if d.visits(i)==5: s.festival.f.dates[i]=s.calendar_day+2
 		if s.effects: ui.sound.pages.play()
 	else:
 		note="Я немного растерялся… Попробуем другую?" if i in [0,2,4,6] else "Ох, это совсем другая история… Можно ещё одну?"
@@ -178,6 +179,7 @@ func guest() -> void:
 		hero("До новых встреч",15,"Прочитано историй · %d" % total())
 		line(470,195,"Со второй недели ждите Луми и Хранительницу снов." if s.week==1 else "Все восемь историй завершены. На прогулке можно перечитать, как сложилась жизнь каждого.")
 		button(720,"Прогулка",go.bind(WALK))
+		button(824,"Новые встречи",ui.year.show.bind(ui.year.RETURNS))
 		return
 	var n:=d.visits(i)
 	hero(D.NAMES[i],i,"Встреча %d из 5   ·   %s" % [n+int(result<0),D.THEMES[i]])
@@ -252,7 +254,8 @@ func walk() -> void:
 	else:
 		for j in n:
 			line(438+84*j,79,d.recall(index,j),24,j==n-1)
-		line(858,97,news,23,false,RUST)
+		if n==5: button(859,"Продолжение истории",ui.year.show.bind(ui.year.RETURNS,index))
+		else: line(858,97,news,23,false,RUST)
 	button(h-291,"‹ Раньше",visit.bind(posmod(index-1,8)),ui.TEAL,0)
 	button(h-291,"Дальше ›",visit.bind((index+1)%8),ui.TEAL,1)
 
@@ -380,6 +383,7 @@ func paper() -> void:
 	elif page[2]&8: items.append("На улицах таинственно исчезают буквы.")
 	if page[2]&32: items.append("На площади прошёл фестиваль.")
 	if page[2]&64: items.append("В старом томе обнаружена улика.")
+	if page[2]&128: items.append("Старые друзья вернулись в библиотеку.")
 	if not items: items.append("Загляните к гостю витрины или соберите книжный клуб. Выпуск попадёт в архив в конце недели.")
 	line(578,364,"\n".join(items),26)
 	if index<a.archive.size(): button(h-289,"‹ Старше",turn.bind(1,a.archive.size()+1),ui.TEAL,0)
