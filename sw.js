@@ -1,5 +1,6 @@
-const revision = "25d96086942fca924fd3";
+const revision = "3f10e42a165e29a8b4e8";
 const assets = ["index.html", "index.js", "index.pck", "index.wasm", "index.audio.worklet.js", "index.audio.position.worklet.js", "library.css", "library.js", "hall.jpg", "manifest.webmanifest", "phone.css", "phone.js", "welcome.webp", "icon-180.png", "icon-192.png", "icon-512.png"];
+const engineHash = "fc74679e3b97f76878947fcd4fbe1268cbfa6188182a2e33bbc3f5dc9bfa57d0";
 // The builder prefixes this file with the content revision and the asset list.
 const prefix = 'between-shelves:' + self.registration.scope + ':';
 const cacheName = prefix + revision;
@@ -11,7 +12,23 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     try {
-      await cache.addAll([...urls].map(url => new Request(url, {cache: 'reload'})));
+      // A new game pack usually runs on the same 38 MB Godot engine.
+      const engine = localURL('index.wasm');
+      const pending = new Set(urls);
+      for (const name of await caches.keys()) {
+        if (!name.startsWith(prefix) || name === cacheName) continue;
+        const old = await caches.open(name);
+        const response = await old.match(engine);
+        if (!response) continue;
+        const bytes = await response.clone().arrayBuffer();
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        if (Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') === engineHash) {
+          await cache.put(engine, response);
+          pending.delete(engine);
+          break;
+        }
+      }
+      await cache.addAll([...pending].map(url => new Request(url, {cache: 'reload'})));
     } catch (error) {
       await caches.delete(cacheName);
       throw error;
