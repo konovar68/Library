@@ -1,5 +1,7 @@
 extends RefCounted
 
+const District = preload("res://district.gd")
+var district := District.new()
 const Hearth=preload("res://hearth.gd")
 var hearth:=Hearth.new()
 const Era = preload("res://era.gd")
@@ -180,6 +182,7 @@ func portrait_count() -> int:
 func next_week() -> void:
 	if stage not in [Stage.FINAL, Stage.GALLERY]:
 		return
+	district.close_week(week)
 	week += 1
 	hearth.new_day()
 	day = 1
@@ -309,7 +312,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 29, "lesson":lesson, "simple_menu":simple_menu, "idle_tips":idle_tips, "pet_day":pet_day,
+	return {"version": 30, "district":district.snapshot(), "lesson":lesson, "simple_menu":simple_menu, "idle_tips":idle_tips, "pet_day":pet_day,
 		"hearth":hearth.snapshot(), "era":era.snapshot(), "legacy": legacy.snapshot(), "world": world.snapshot(), "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
@@ -445,8 +448,12 @@ func restore(path: String) -> bool:
 		# Старые профили сохраняют полное меню, без повторного приглашения.
 		data.version=29
 		data.merge({"lesson":Lesson.DONE, "simple_menu":0, "idle_tips":1, "pet_day":0})
+	if data.get("version")==29:
+		data.version=30
+		data.merge({"district":District.new().snapshot()})
 	if not valid(data):
 		return false
+	district.state = data.district
 	lesson = data.lesson
 	simple_menu = data.simple_menu
 	idle_tips = data.idle_tips
@@ -499,7 +506,7 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["hearth","era","legacy","world", "life", "afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
+		if field not in ["district","hearth","era","legacy","world", "life", "afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
 		return false
@@ -523,7 +530,8 @@ func valid(data: Dictionary) -> bool:
 		return false
 	if data.pet_day < 0 or data.pet_day > (data.week-1)*DAYS+data.day:
 		return false
-	if data.version != 29 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if not District.valid(data.get("district"),data.week): return false
+	if data.version != 30 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if not Afterword.valid(data.get("afterword"), data.mystery.endings):
 		return false

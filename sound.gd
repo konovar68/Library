@@ -25,8 +25,8 @@ var wind:=AudioStreamPlayer.new()
 const EXTRA=[preload("res://assets/bells60.ogg"),preload("res://assets/river60.ogg"),preload("res://assets/ink60.ogg"),preload("res://assets/petals60.ogg"),preload("res://assets/lawn60.ogg"),preload("res://assets/market60.ogg"),preload("res://assets/lights60.ogg"),preload("res://assets/paws60.ogg"),preload("res://assets/snowfall60.ogg")]
 var custom:=-1
 
-func special(story,h) -> void:
-	var next:=-1
+func special(story,h,room:=-1) -> void:
+	var next:=room
 	if h.opened:
 		if h.screen==h.DAYS:
 			var celebration:int=story.era.party(story) if h.index<0 else h.index
@@ -110,7 +110,9 @@ func update(story, turn_page := false) -> void:
 	song.volume_db = -13 + effects_gain
 	thread.volume_db = -11 + effects_gain
 	var track = SEASONAL[story.season] if story.world.seasonal else TRACKS[story.track]
-	if custom>=0: track=EXTRA[custom]
+	if custom>=EXTRA.size():
+		track=load("res://assets/"+["quay","nocturne","lanterns"][custom-EXTRA.size()]+".ogg")
+	elif custom>=0: track=EXTRA[custom]
 	if music.stream != track:
 		music.stop()
 		music.stream = track

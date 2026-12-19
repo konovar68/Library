@@ -51,6 +51,8 @@ def build_phone(root, source, files):
         digest.update(name.encode())
         digest.update((dest / name).read_bytes())
     header = f'const revision = "{digest.hexdigest()[:20]}";\nconst assets = {json.dumps(assets)};\n'
+    wasm = hashlib.sha256((dest / 'index.wasm').read_bytes()).hexdigest()
+    header += f'const engineHash = "{wasm}";\n'
     (dest / 'sw.js').write_text(header + worker)
     (dest / '.nojekyll').touch()
     archive = root / 'build' / 'BetweenShelves-iPhone.zip'

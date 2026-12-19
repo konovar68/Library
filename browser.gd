@@ -34,7 +34,11 @@ func update(ui) -> void:
 	var playing: bool = atlas.mode not in [atlas.Page.TITLE, atlas.Page.MENU, atlas.Page.PROFILE, atlas.Page.SLOTS, atlas.Page.OPTIONS] and not ui.settings
 	var topic := "У стойки"
 	var tip := "Выберите обложку, чтобы заглянуть в книгу. Перед выдачей можно сменить выбор."
-	if ui.hearth.opened or ui.heritage.opened or ui.annals.opened:
+	if ui.district.opened:
+		playing=true
+		topic="Город читателей"
+		tip="Смените книгу в витрине, чтобы пригласить другого читателя. У каждого пять историй."
+	elif ui.hearth.opened or ui.heritage.opened or ui.annals.opened:
 		playing = not (ui.annals.opened and ui.annals.screen in [ui.annals.Screen.SETTINGS, ui.annals.Screen.TRANSFER])
 		topic = "Из дневника"
 		tip = "Загляните в каталог. В каждом томе можно оставить записку для следующего читателя."

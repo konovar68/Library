@@ -3,6 +3,8 @@ extends RefCounted
 const Story = preload("res://story.gd")
 var base := ""
 var active := 0
+var last_day:=0
+const HISTORY=[".day0",".day1",".day2",".undo"]
 var protected_file := false
 
 func path(i:int) -> String:
@@ -12,7 +14,7 @@ func open(ui) -> void:
 	base = ui.save_path
 	if ui.browser:
 		for i in 3:
-			for suffix in ["", ".copy"]:
+			for suffix in ["", ".copy"]+HISTORY:
 				restore_browser(ui, path(i) + suffix)
 		restore_browser(ui, base + ".profiles")
 	var config := ConfigFile.new()
@@ -32,6 +34,7 @@ func load_slot(ui,i:int) -> void:
 			if ui.save_path == name: protected_file = true
 			return
 	active = i
+	last_day=fresh.calendar_day
 	ui.arrival.stop()
 	ui.save_path = name
 	ui.story = fresh
@@ -54,13 +57,20 @@ func load_slot(ui,i:int) -> void:
 func save(ui) -> void:
 	if protected_file: return
 	var target: String = ui.save_path
+	if last_day>0 and ui.story.calendar_day>last_day:
+		var old:=Story.new()
+		if old.restore(target) and old.calendar_day==last_day:
+			var slot:String=target+HISTORY[last_day%3]
+			if old.save(slot)==OK: mirror(ui,slot)
 	if FileAccess.file_exists(target):
 		var tmp := ProjectSettings.globalize_path(target+".auto.tmp")
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(target),tmp)==OK:
 			DirAccess.rename_absolute(tmp,ProjectSettings.globalize_path(target+".auto"))
 	ui.save_warning = "" if ui.story.save(target)==OK else "Не удалось сохранить игру"
 
-	if ui.save_warning.is_empty(): mirror(ui, target)
+	if ui.save_warning.is_empty():
+		last_day=ui.story.calendar_day
+		mirror(ui, target)
 
 func mirror(ui, target: String) -> void:
 	if not ui.browser: return
@@ -94,3 +104,18 @@ func label(i:int) -> String:
 	if not FileAccess.file_exists(path(i)): return "Новая библиотека"
 	if not s.restore(path(i)): return "Восстановление"
 	return s.world.library.left(17)+" · "+str(s.shifts)+" см."
+
+func rewind(ui, suffix:String) -> String:
+	var old:=Story.new()
+	if suffix not in HISTORY or not old.restore(ui.save_path+suffix): return "Нет читаемой копии"
+	if protected_file or ui.story.save(ui.save_path+".undo")!=OK: return "Не удалось создать копию перед возвратом"
+	mirror(ui,ui.save_path+".undo")
+	if old.save(ui.save_path)!=OK: return "Не удалось записать профиль"
+	ui.story=old
+	last_day=old.calendar_day
+	ui.arrival.stop()
+	ui.found=-1
+	ui.confirming_reset=false
+	ui.atlas.nav.reset()
+	mirror(ui,ui.save_path)
+	return "Восстановлен день %d" % last_day

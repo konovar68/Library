@@ -9,7 +9,23 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     try {
-      await cache.addAll([...urls].map(url => new Request(url, {cache: 'reload'})));
+      // A new game pack usually runs on the same 38 MB Godot engine.
+      const engine = localURL('index.wasm');
+      const pending = new Set(urls);
+      for (const name of await caches.keys()) {
+        if (!name.startsWith(prefix) || name === cacheName) continue;
+        const old = await caches.open(name);
+        const response = await old.match(engine);
+        if (!response) continue;
+        const bytes = await response.clone().arrayBuffer();
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        if (Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') === engineHash) {
+          await cache.put(engine, response);
+          pending.delete(engine);
+          break;
+        }
+      }
+      await cache.addAll([...pending].map(url => new Request(url, {cache: 'reload'})));
     } catch (error) {
       await caches.delete(cacheName);
       throw error;

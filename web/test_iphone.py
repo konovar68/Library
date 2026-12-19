@@ -103,6 +103,17 @@ def check(browser, device, url, server):
     height = rect['height'] * 720 / rect['width']
     tap(66, height - 196)
     page.wait_for_function('document.querySelector("#topic").textContent === "Меню"')
+    tap(163, height - 94)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Город читателей"')
+    tap(164, height - 249)
+    page.wait_for_timeout(450)
+    tap(355, 241)
+    district = 'Library.read("user://shift.cfg").includes(\'"paths": PackedInt32Array(1, 2,\')'
+    page.wait_for_function(district)
+    tap(360, 96)
+    page.wait_for_timeout(450)
+    tap(360, 96)
+    page.wait_for_function('document.querySelector("#topic").textContent === "Меню"')
     tap(360, 96)
     page.wait_for_function('document.querySelector("#topic").textContent === "Просьба читателя"')
     assert page.evaluate(book)
@@ -118,7 +129,7 @@ def check(browser, device, url, server):
     assert not page.locator('#intro').is_visible()
     tap(360, 273)
     page.wait_for_function('document.querySelector("#topic").textContent === "Просьба читателя"')
-    assert page.evaluate(guided) and page.evaluate(book) and page.evaluate(collection) and page.evaluate(post)
+    assert page.evaluate(district) and page.evaluate(guided) and page.evaluate(book) and page.evaluate(collection) and page.evaluate(post)
     print('Offline restart and selection OK', flush=True)
     context.close()
 

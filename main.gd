@@ -6,6 +6,7 @@ var detail_material := ShaderMaterial.new()
 var profiles := preload("res://profiles.gd").new()
 const Wander=preload("res://stage60.gd")
 const Breeze=preload("res://breeze.gd")
+var district:=preload("res://district_view.gd").new()
 var hearth:=preload("res://hearth_view.gd").new()
 var heritage:=preload("res://heritage.gd").new()
 var annals:=preload("res://annals.gd").new()
@@ -243,6 +244,9 @@ func in_library_panel() -> bool:
 		or bulletin.opened or guide.mode != guide.Mode.CLOSED or readings.opened)
 
 func render() -> void:
+	var layout:=Vector2i(800,1422) if story.district.state.compact else Vector2i(720,1280)
+	if get_window().content_scale_size!=layout:
+		get_window().set_deferred("content_scale_size",layout)
 	if settings and not in_library_panel():
 		settings = false
 		atlas.go(atlas.Page.MENU)
@@ -270,7 +274,7 @@ func render() -> void:
 	Engine.max_fps = 30 if story.world.battery else 60
 	var resting := atlas.mode==atlas.Page.REST
 	sound.ambience(story,resting)
-	var screen := str([hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
+	var screen := str([district.opened,district.screen,hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
 	if not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
 		var tween := page.create_tween().set_parallel()
 		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
@@ -280,7 +284,11 @@ func render() -> void:
 		sound.plank.play()
 	last_book=story.selected
 	last_screen=screen
-	sound.special(story,heritage)
+	sound.special(story,heritage,district.music())
+	if district.opened:
+		sound.listen(-1)
+		district.draw(self)
+		return
 	if hearth.opened:
 		sound.listen(-1)
 		hearth.draw(self,top,bottom)
@@ -952,6 +960,7 @@ func restart() -> void:
 	confirming_reset = false
 	var previous := story
 	story = Story.new()
+	story.district.state.compact = previous.district.state.compact
 	story.simple_menu = previous.simple_menu
 	story.idle_tips = previous.idle_tips
 	story.legacy.options=previous.legacy.options.duplicate()
@@ -972,7 +981,9 @@ func deselect() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if browser and atlas.mode == atlas.Page.TITLE: return
-		if hearth.opened:
+		if district.opened:
+			district.back()
+		elif hearth.opened:
 			hearth.back()
 		elif heritage.opened:
 			if heritage.exporting: return
@@ -1212,7 +1223,7 @@ func draw_window_guest(cx: float, top: float, bottom: float, shelf: float, card_
 		action_button(cx - 288, bottom, 576, "К окну", weather.back)
 
 func _input(event:InputEvent) -> void:
-	if hearth.opened: return
+	if hearth.opened or district.opened: return
 	var reading:=heritage.opened and heritage.screen==heritage.LIFE
 	var catalogue:=not heritage.opened and atlas.mode==atlas.Page.BOOKS
 	if not (reading or catalogue) or heritage.exporting: return

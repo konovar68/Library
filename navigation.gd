@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Меню запоминает место только до возвращения за стойку.
-enum { HOME, LIBRARY, STORIES, COLLECTIONS, SETTINGS, SEARCH, HELP, TASKS, PATH, BOOK, ARTICLE, SHELVES }
+enum { HOME, LIBRARY, STORIES, COLLECTIONS, SETTINGS, SEARCH, HELP, TASKS, PATH, BOOK, ARTICLE, SHELVES, PINS }
 var mentor := preload("res://mentor.gd").new()
 var trail := []
 const TABS := ["Главное", "Библиотека", "Истории", "Коллекции"]
@@ -149,6 +149,13 @@ func directory(ui) -> Array:
 	all.append(["Справочник","Советы для новичков",10,choose.bind(BOOK),"помощь Рыжика"])
 	all.append(["Задания","Дела и подсказки на сегодня",7,choose.bind(TASKS),"цели"])
 	all.append(["Помощь","Вид меню и подсказки",ui.bulletin.scene(6),choose.bind(HELP),"простое меню"])
+	all.append(["Город читателей","Гости, прогулки и фестиваль",6,ui.district.open,"витрина клуб газета чернильный город"])
+	all.append(["Размер и копии","Масштаб и история сохранений",12,ui.district.open.bind(ui.district.COPIES),"настройки профиль резерв"])
+	for i in ui.district.TITLES.size():
+		all.append([ui.district.TITLES[i],"Город читателей",6,ui.district.open.bind(i)])
+	for i in all.size():
+		if all[i].size()==4: all[i].append("")
+		all[i].append(i)
 	return all
 
 func resume_hint(ui) -> String:
@@ -170,13 +177,20 @@ func draw(ui) -> void:
 	ui.box(ui.page,Rect2(Vector2.ZERO,ui.size),Color("#21182798"),0)
 	ui.box(ui.page,Rect2(cx-337,43,674,bottom-54),Color("#301e29ee"),32,GOLD,6)
 	var basic:bool = ui.story.simple_menu and overlay<0
-	var title:String = {SEARCH:"Поиск",SETTINGS:"Настройки",HELP:"Помощь",TASKS:"Задания",PATH:"Библиотека",BOOK:"Справочник",ARTICLE:"Справочник",SHELVES:"Коллекции"}.get(overlay,"Меню")
-	ui.caption(ui.page,Rect2(cx-306,58,355,74),title,35,CREAM,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var title:String = {SEARCH:"Поиск",SETTINGS:"Настройки",HELP:"Помощь",TASKS:"Задания",PATH:"Библиотека",BOOK:"Справочник",ARTICLE:"Справочник",PINS:"Избранное",SHELVES:"Коллекции"}.get(overlay,"Меню")
+	if overlay<0:
+		ui.atlas.button(ui,Rect2(cx-316,57,304,78),"Город читателей",ui.district.open,GREEN,24)
+		var pin:=Rect2(cx,57,84,78)
+		ui.box(ui.page,pin,PLUM,20,GOLD)
+		ui.star(pin.get_center(),26)
+		ui.touch(ui.page,pin,"Избранное",choose.bind(PINS))
+	else:
+		ui.caption(ui.page,Rect2(cx-306,58,355,74),title,35,CREAM,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if basic:
-		ui.atlas.button(ui,Rect2(cx+56,57,263,78),"Помощь",choose.bind(HELP),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx+96,57,223,78),"Помощь",choose.bind(HELP),PLUM,25)
 		ui.atlas.button(ui,Rect2(cx-315,150,630,80),"Справочник",choose.bind(BOOK),GREEN,26)
 	elif overlay<0:
-		ui.atlas.button(ui,Rect2(cx+30,57,289,78),"Настройки",choose.bind(SETTINGS),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx+96,57,223,78),"Настройки",choose.bind(SETTINGS),PLUM,25)
 		ui.atlas.button(ui,Rect2(cx-316,150,365,80),"Поиск по игре",choose.bind(SEARCH),PLUM,25)
 		ui.atlas.button(ui,Rect2(cx+62,150,254,80),"Помощь",choose.bind(HELP),PLUM,25)
 		for i in TABS.size():
@@ -207,12 +221,21 @@ func draw(ui) -> void:
 		draw_rows(ui,list,154,bottom-24)
 	elif overlay==HELP:
 		draw_rows(ui,help_rows(ui),154,bottom-24)
+	elif overlay==PINS:
+		var list:=[]
+		var all:=directory(ui)
+		for index in ui.story.district.state.pins:
+			if index<all.size(): list.append(all[index])
+		ui.atlas.button(ui,Rect2(cx-316,150,632,80),"Выбрать в поиске",choose.bind(SEARCH),GREEN)
+		if list.is_empty():
+			ui.caption(ui.page,Rect2(cx-268,290,536,260),"Нажмите звезду рядом с разделом в поиске. Здесь поместятся шесть любимых разделов.",28,CREAM,true)
+		draw_rows(ui,list,248,bottom-24)
 	elif overlay==SEARCH:
 		search_field(ui,cx)
 	else:
 		if overlay==SETTINGS:
 			ui.atlas.button(ui,Rect2(cx-316,150,314,80),"К заставке",ui.atlas.go.bind(ui.atlas.Page.TITLE),GREEN,24)
-			ui.atlas.button(ui,Rect2(cx+10,150,306,80),"Помощь",choose.bind(HELP),GREEN,24)
+			ui.atlas.button(ui,Rect2(cx+10,150,306,80),"Размер и копии",ui.district.open.bind(ui.district.COPIES),GREEN,24)
 		draw_rows(ui,sections(ui,tab if overlay<0 else overlay),y,bottom-24)
 
 func draw_rows(ui, items:Array, top:float, bottom:float, count:=ROWS) -> void:
@@ -231,8 +254,30 @@ func draw_rows(ui, items:Array, top:float, bottom:float, count:=ROWS) -> void:
 		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		var hint = ui.caption(ui.page,Rect2(cx-192,mid+4,460,40),entry[1],23,GREEN)
 		hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-		ui.caption(ui.page,Rect2(cx+264,mid-36,46,68),"›",44,GREEN,true)
+		if overlay in [SEARCH,PINS]:
+			var id:int=entry[5]
+			var pins:PackedInt32Array=ui.story.district.state.pins
+			var pin:=Rect2(cx+233,mid-39,78,78)
+			ui.box(ui.page,pin,GREEN if id in pins else PLUM,18)
+			var icon=ui.star(pin.get_center(),25)
+			if id not in pins: icon.color=Color("#917b99")
+			ui.touch(ui.page,pin,"Закрепить · "+label,toggle_pin.bind(ui,id))
+			r.size.x-=84
+			title.size.x=420
+			hint.size.x=420
+			if title.get_minimum_size().y>50: title.add_theme_font_size_override("font_size",21)
+			if hint.get_minimum_size().y>40: hint.add_theme_font_size_override("font_size",19)
+		else:
+			ui.caption(ui.page,Rect2(cx+264,mid-36,46,68),"›",44,GREEN,true)
 		ui.touch(ui.page,r,label,entry[3])
+
+func toggle_pin(ui,id:int) -> void:
+	var pins:PackedInt32Array=ui.story.district.state.pins
+	if id<0: return
+	if id in pins: pins.remove_at(pins.find(id))
+	elif pins.size()<6: pins.append(id)
+	else: overlay=PINS
+	ui.story.district.state.pins=pins
 
 func search_field(ui,cx:float) -> void:
 	var field := LineEdit.new()
