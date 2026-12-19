@@ -8,10 +8,10 @@
 
 [Страница игры на itch.io](https://konovar.itch.io/mezhdu-polok)
 
-**[Скачать для большинства современных телефонов · ARM64 · 83,4 МБ](https://github.com/konovar68/Library/releases/download/v1.0.0/BetweenShelves-1.0.0-arm64.apk)**
+**[Скачать для большинства современных телефонов · ARM64 · 83,4 МБ](https://github.com/konovar68/Library/raw/refs/heads/downloads/BetweenShelves-1.0.0-arm64.apk)**
 
-- [Для 32-битных телефонов · ARMv7 · 84,8 МБ](https://github.com/konovar68/Library/releases/download/v1.0.0/BetweenShelves-1.0.0-armv7.apk)
-- [Если не знаете архитектуру · обе версии ARM в одном APK · 109,3 МБ](https://github.com/konovar68/Library/releases/download/v1.0.0/BetweenShelves-1.0.0.apk)
+- [Для 32-битных телефонов · ARMv7 · 84,8 МБ](https://github.com/konovar68/Library/raw/refs/heads/downloads/BetweenShelves-1.0.0-armv7.apk)
+- [Если не знаете архитектуру · обе версии ARM в одном APK на itch.io · 109,3 МБ](https://konovar.itch.io/mezhdu-polok)
 
 Установите **один** APK поверх предыдущей версии. Для обновления сохраните приложение и его данные на телефоне. Все три файла рассчитаны на Android 7.0 и новее, содержат одну и ту же игру и подписаны прежним тестовым ключом.
 
