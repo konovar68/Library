@@ -155,7 +155,7 @@ func directory(ui) -> Array:
 		all.append([ui.district.TITLES[i],"Город читателей",6,ui.district.open.bind(i)])
 	for route in ui.year.ROUTES:
 		all.append([route[0],route[1],11,ui.year.show.bind(route[2])])
-	for route in ui.haven.ROUTES110:
+	for route in ui.haven.ROUTES110+ui.haven.ROUTES120:
 		all.append([route[0],route[1],11,ui.haven.show.bind(route[2])])
 	for i in all.size():
 		if all[i].size()==4: all[i].append("")

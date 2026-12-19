@@ -31,7 +31,7 @@ func timer(n:int) -> void:
 	deadline=started+n*60000 if n else 0
 	expired=false
 
-func sync(ui,on:bool) -> void:
+func sync(ui,on:bool,preset:Dictionary={}) -> void:
 	if not active and not on: return
 	ui.sound.music.stream_paused=on
 	if not on:
@@ -43,13 +43,13 @@ func sync(ui,on:bool) -> void:
 		return
 	if not active: timer(0)
 	active=true
-	settings=ui.story.harbor.f
+	settings=preset if preset else ui.story.harbor.f
 	set_process(true)
 	for i in players.size():
 		if not settings.volumes[i]:
 			players[i].stop()
 			continue
-		var path:String=FILES[i] if i else "song%d_110.ogg" % settings.song
+		var path:String=FILES[i] if i else ("song%d_120.ogg" % settings.song if preset else "song%d_110.ogg" % settings.song)
 		if not players[i].stream or not players[i].stream.resource_path.ends_with("/"+path):
 			players[i].stream=load("res://assets/"+path)
 	_process(0)

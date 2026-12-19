@@ -116,6 +116,8 @@ func title(ui,cx:float,h:float) -> void:
 	if not ui.profiles.protected_file:
 		button(ui,Rect2(cx-295,h-597,384,69),"Карта библиотеки",ui.haven.show.bind(ui.haven.PORT),EMERALD,25)
 		ui.haven.greeting(ui,cx,h,welcome)
+		button(ui,Rect2(cx-294,h-697,363,85),("Как ты сегодня?" if ui.haven.start_mood and ui.story.skyline.f.prompt else "Просто побыть здесь"),ui.haven.show.bind(ui.haven.FEEL),EMERALD,24)
+		button(ui,Rect2(cx+81,h-697,214,85),"Мой вечер",ui.haven.show.bind(ui.haven.EVENING),PLUM,24)
 	button(ui,Rect2(cx+105,h-597,190,69),"Русский" if ui.story.festival.f.language else "English",ui.switch_language,PLUM,23)
 	var y:=h-406
 	button(ui,Rect2(cx-177,y-106,354,87),"Живой зал",go.bind(Page.LIVE),PLUM,28)

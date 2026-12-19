@@ -21,6 +21,7 @@ var bell := AudioStreamPlayer.new()
 var purr := AudioStreamPlayer.new()
 
 var steps:=AudioStreamPlayer.new()
+var pour:=AudioStreamPlayer.new()
 var wind:=AudioStreamPlayer.new()
 const EXTRA=[preload("res://assets/bells60.ogg"),preload("res://assets/river60.ogg"),preload("res://assets/ink60.ogg"),preload("res://assets/petals60.ogg"),preload("res://assets/lawn60.ogg"),preload("res://assets/market60.ogg"),preload("res://assets/lights60.ogg"),preload("res://assets/paws60.ogg"),preload("res://assets/snowfall60.ogg")]
 var crowd:=AudioStreamPlayer.new()
@@ -49,15 +50,17 @@ func special(story,h,room:=-1) -> void:
 	if not story.effects: steps.stop()
 
 func _ready() -> void:
+	pour.stream=preload("res://assets/tea120.ogg")
+	add_child(pour)
 	crowd.stream=preload("res://assets/crowd100.ogg")
 	add_child(crowd)
-	steps.stream=preload("res://assets/steps60.ogg")
+	steps.stream=preload("res://assets/boards120.ogg")
 	wind.stream=preload("res://assets/wind60.ogg")
 	add_child(steps)
 	add_child(wind)
 	music.stream = TRACKS[0]
 	music.volume_db = -10
-	pages.stream = preload("res://assets/page.wav")
+	pages.stream = preload("res://assets/leaf120.ogg")
 	pages.volume_db = -9
 	add_child(music)
 	add_child(pages)
@@ -112,12 +115,14 @@ func update(story, turn_page := false) -> void:
 	music.volume_db = -10 + linear_to_db(story.music_level / 5.0)
 	effects_gain = linear_to_db(story.effects_level / 5.0)
 	pages.volume_db = -9 + effects_gain
+	pour.volume_db = -10 + effects_gain
 	purr.volume_db = -6 + effects_gain
 	bell.volume_db = -13 + effects_gain
 	song.volume_db = -13 + effects_gain
 	thread.volume_db = -11 + effects_gain
 	var track = SEASONAL[story.season] if story.world.seasonal else TRACKS[story.track]
-	if custom>=18: track=load("res://assets/song%d_110.ogg" % (custom-18))
+	if custom>=31: track=load("res://assets/song%d_120.ogg" % (custom-31))
+	elif custom>=18: track=load("res://assets/song%d_110.ogg" % (custom-18))
 	elif custom>=EXTRA.size():
 		track=load("res://assets/"+["quay","nocturne","lanterns","king100","sky100","deep100","oak100","spell100","rail100"][custom-EXTRA.size()]+".ogg")
 	elif custom>=0: track=EXTRA[custom]
@@ -130,6 +135,7 @@ func update(story, turn_page := false) -> void:
 		music.stop()
 	if not story.effects:
 		pages.stop()
+		pour.stop()
 		purr.stop()
 		bell.stop()
 		song.stop()

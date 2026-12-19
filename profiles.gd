@@ -14,7 +14,7 @@ func open(ui) -> void:
 	base = ui.save_path
 	if ui.browser:
 		for i in 3:
-			for suffix in ["", ".copy"]+HISTORY:
+			for suffix in ["", ".copy", ".auto"]+HISTORY:
 				restore_browser(ui, path(i) + suffix)
 		restore_browser(ui, base + ".profiles")
 	var config := ConfigFile.new()
@@ -66,6 +66,7 @@ func save(ui) -> void:
 		var tmp := ProjectSettings.globalize_path(target+".auto.tmp")
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(target),tmp)==OK:
 			DirAccess.rename_absolute(tmp,ProjectSettings.globalize_path(target+".auto"))
+			mirror(ui,target+".auto")
 	ui.save_warning = "" if ui.story.save(target)==OK else "Не удалось сохранить игру"
 
 	if ui.save_warning.is_empty():

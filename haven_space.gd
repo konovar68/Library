@@ -60,7 +60,7 @@ func animate(tex:TextureRect,kind:int) -> void:
 
 func greeting(game,cx:float,height:float,welcome:bool) -> void:
 	if welcome_letter<0 or welcome or not game.story.harbor.f.gentle: return
-	var r:=Rect2(cx-300,height-839,600,213)
+	var r:=Rect2(cx-300,height-932,600,213)
 	game.box(game.page,r,Color("#2a1923eb"),28,game.HONEY,3)
 	game.picture(tile110("pets",6,3,3),Rect2(cx-282,r.position.y+50,116,116))
 	game.caption(game.page,Rect2(cx-154,r.position.y+12,430,45),"От Рыжика  ›",25,game.HONEY,true)
@@ -111,7 +111,8 @@ func map110() -> void:
 		var text:String=ROUTES110[j][0]
 		ui.caption(ui.page,Rect2(r.position.x+5,r.end.y-lower,r.size.x-10,lower-2),"Несбывшиеся желания" if j==9 else text,22,ui.PAPER,true)
 		ui.touch(ui.page,r,text,open_gate.bind(ROUTES110[j][2]))
-	ui.atlas.button(ui,Rect2(x-305,h-207,610,62),"Личное облако",push.bind(STORAGE),ui.TEAL,23)
+	ui.atlas.button(ui,Rect2(x-305,h-207,299,62),"Личное облако",push.bind(STORAGE),ui.TEAL,23)
+	ui.atlas.button(ui,Rect2(x+6,h-207,299,62),"Мой вечер",push.bind(300),ui.VIOLET,23)
 
 func room_style(front_side:=false) -> Texture2D:
 	return tile110("rooms",a.faces[a.room] if front_side else (a.room+1)*5+a.looks[a.room],5,4)

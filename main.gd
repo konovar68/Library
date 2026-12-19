@@ -6,7 +6,7 @@ var detail_material := ShaderMaterial.new()
 var profiles := preload("res://profiles.gd").new()
 const Wander=preload("res://stage60.gd")
 const Breeze=preload("res://breeze.gd")
-var haven:=preload("res://haven.gd").new()
+var haven:=preload("res://sky_view.gd").new()
 var calm:=preload("res://calm.gd").new()
 var year:=preload("res://year_view.gd").new()
 var english:=preload("res://english.gd").new()
@@ -302,7 +302,7 @@ func render() -> void:
 	last_book=story.selected
 	last_screen=screen
 	sound.special(story,heritage,haven.music() if haven.opened else (year.music() if year.opened else district.music()))
-	calm.sync(self,haven.opened and haven.screen in [haven.QUIET,haven.DOZE])
+	calm.sync(self,haven.opened and haven.screen in [haven.QUIET,haven.DOZE,haven.STAY],haven.mood_mix() if haven.opened and haven.screen==haven.STAY else {})
 	if haven.opened:
 		sound.listen(-1)
 		haven.draw(self)
@@ -1262,7 +1262,23 @@ func draw_window_guest(cx: float, top: float, bottom: float, shelf: float, card_
 	else:
 		action_button(cx - 288, bottom, 576, "К окну", weather.back)
 
+var edge:=false
+var edge_y:=0.0
 func _input(event:InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			edge=event.position.x<25 and not (profiles.protected_file or haven.exporting or heritage.exporting or year.exporting)
+			edge_y=event.position.y
+		elif edge:
+			edge=false
+			if event.position.x>139 and absf(event.position.y-edge_y)<125:
+				if haven.opened:
+					if haven.screen==haven.STAY: haven.back()
+					if haven.screen!=haven.EVENING: haven.push(haven.EVENING)
+				else: haven.show(haven.EVENING)
+				get_viewport().set_input_as_handled()
+				render()
+				return
 	if haven.opened:
 		haven.input(event)
 		return

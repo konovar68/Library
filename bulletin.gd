@@ -133,6 +133,10 @@ func draw(ui, cx: float, top: float, bottom: float) -> void:
 	ui.action_button(cx-281,bottom,562,label,back,true)
 
 func button(ui, rect: Rect2, label: String, action: Callable, color: Color, font := 26) -> void:
+	var theme_id:int=ui.story.skyline.f.theme
+	if theme_id:
+		var palette:Array=[[],[Color("#28436a"),Color("#473366"),Color("#963b53")],[Color("#335337"),Color("#634130"),Color("#963f29")]][theme_id]
+		color=palette[0 if color.g>color.r else (1 if color.b>color.g else 2)]
 	ui.box(ui.page, rect, color, 24, ui.HONEY, 5)
 	ui.caption(ui.page, rect.grow(-5), label, font, ui.PAPER, true)
 	ui.touch(ui.page,rect,label,action)
