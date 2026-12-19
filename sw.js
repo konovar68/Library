@@ -1,4 +1,4 @@
-const revision = "f7c760a135ddd6a87f96";
+const revision = "0c0824af4dabd4b6c6f6";
 const assets = ["index.html", "index.js", "index.pck", "index.wasm", "index.audio.worklet.js", "index.audio.position.worklet.js", "library.css", "library.js", "hall.jpg", "manifest.webmanifest", "phone.css", "phone.js", "welcome.webp", "icon-180.png", "icon-192.png", "icon-512.png"];
 // The builder prefixes this file with the content revision and the asset list.
 const prefix = 'between-shelves:' + self.registration.scope + ':';
