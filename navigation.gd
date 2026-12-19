@@ -155,6 +155,8 @@ func directory(ui) -> Array:
 		all.append([ui.district.TITLES[i],"Город читателей",6,ui.district.open.bind(i)])
 	for route in ui.year.ROUTES:
 		all.append([route[0],route[1],11,ui.year.show.bind(route[2])])
+	for route in ui.haven.ROUTES110:
+		all.append([route[0],route[1],11,ui.haven.show.bind(route[2])])
 	for i in all.size():
 		if all[i].size()==4: all[i].append("")
 		all[i].append(i)
@@ -190,11 +192,13 @@ func draw(ui) -> void:
 		ui.caption(ui.page,Rect2(cx-306,58,355,74),title,35,CREAM,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if basic:
 		ui.atlas.button(ui,Rect2(cx+96,57,223,78),"Помощь",choose.bind(HELP),PLUM,25)
-		ui.atlas.button(ui,Rect2(cx-315,150,630,80),"Справочник",choose.bind(BOOK),GREEN,26)
+		ui.atlas.button(ui,Rect2(cx+144,150,172,80),"Карта",ui.haven.show.bind(ui.haven.PORT),GREEN,25)
+		ui.atlas.button(ui,Rect2(cx-315,150,440,80),"Справочник",choose.bind(BOOK),GREEN,26)
 	elif overlay<0:
 		ui.atlas.button(ui,Rect2(cx+96,57,223,78),"Настройки",choose.bind(SETTINGS),PLUM,25)
-		ui.atlas.button(ui,Rect2(cx-316,150,365,80),"Поиск по игре",choose.bind(SEARCH),PLUM,25)
-		ui.atlas.button(ui,Rect2(cx+62,150,254,80),"Помощь",choose.bind(HELP),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx-316,150,270,80),"Поиск по игре",choose.bind(SEARCH),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx-35,150,168,80),"Помощь",choose.bind(HELP),PLUM,25)
+		ui.atlas.button(ui,Rect2(cx+144,150,172,80),"Карта",ui.haven.show.bind(ui.haven.PORT),GREEN,25)
 		for i in TABS.size():
 			var r := Rect2(cx-316+(i%2)*320,244+(i/2)*82,312,76)
 			ui.box(ui.page,r,GOLD if tab==i else GREEN,14)

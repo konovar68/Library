@@ -7,6 +7,7 @@ import zipfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--iphone', action='store_true', help='also package the installable web app')
+parser.add_argument('--iphone-only', action='store_true', help='standalone build without Yandex archive')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 out = root / 'build' / 'yandex'
@@ -22,8 +23,12 @@ files = ['index.html', 'index.js', 'index.pck', 'index.wasm', 'index.audio.workl
 size = sum((out / name).stat().st_size for name in files)
 with (out / 'index.wasm').open('rb') as wasm:
     header = wasm.read(4)
-if size > 100_000_000 or header != b'\0asm':
+if (size > 100_000_000 and not args.iphone_only) or header != b'\0asm':
     raise ValueError(f'Invalid export ({size} bytes)')
+if args.iphone_only:
+    from iphone.build_phone import build_phone
+    build_phone(root, out, files)
+    raise SystemExit(0)
 archive = root / 'build' / 'BetweenShelves-Yandex.zip'
 with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
     for name in files:

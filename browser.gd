@@ -78,7 +78,7 @@ func update(ui) -> void:
 	elif s.line == s.Line.FEEDBACK:
 		topic = "Ещё одна попытка"
 		tip = "Вернитесь к просьбе или задайте вопрос. За ошибку звёзды не снимаются."
-	if ui.year.opened:
+	if ui.year.opened or ui.haven.opened:
 		topic="Между полок"
 		tip="Выберите историю или вернитесь к стойке."
 	api.update(playing, ui.localize(s.Seasons.NAMES[s.season]), s.week, s.day, s.issued, s.world.volumes, ui.localize(topic), ui.localize(tip))

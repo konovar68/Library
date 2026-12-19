@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Harbor=preload("res://harbor.gd")
+var harbor:=Harbor.new()
 const Festival = preload("res://festival.gd")
 var festival := Festival.new()
 const District = preload("res://district.gd")
@@ -187,6 +189,7 @@ func next_week() -> void:
 	district.close_week(week)
 	week += 1
 	hearth.new_day()
+	harbor.grow(calendar_day)
 	day = 1
 	order = Night.generate(wave)
 	weather.new_week()
@@ -256,6 +259,7 @@ func advance() -> void:
 			rooms.today = 0
 		day += 1
 		hearth.new_day()
+		harbor.grow(calendar_day)
 		weather.new_day()
 		visitor = 0
 		last_try = -1
@@ -314,7 +318,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 31, "festival":festival.snapshot(), "district":district.snapshot(), "lesson":lesson, "simple_menu":simple_menu, "idle_tips":idle_tips, "pet_day":pet_day,
+	return {"version": 32, "harbor":harbor.snapshot(), "festival":festival.snapshot(), "district":district.snapshot(), "lesson":lesson, "simple_menu":simple_menu, "idle_tips":idle_tips, "pet_day":pet_day,
 		"hearth":hearth.snapshot(), "era":era.snapshot(), "legacy": legacy.snapshot(), "world": world.snapshot(), "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
@@ -456,8 +460,13 @@ func restore(path: String) -> bool:
 	if data.get("version")==30:
 		data.version=31
 		data.merge({"festival":Festival.new().snapshot()})
+	if data.get("version")==31:
+		data.version=32
+		data.merge({"harbor":Harbor.new().snapshot()})
+		if data.harbor is Dictionary and data.get("festival") is Dictionary: data.harbor.free=data.festival.get("free",0)
 	if not valid(data):
 		return false
+	harbor.f=data.harbor
 	festival.data = data.festival
 	district.state = data.district
 	lesson = data.lesson
@@ -512,7 +521,7 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["festival","district","hearth","era","legacy","world", "life", "afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
+		if field not in ["harbor","festival","district","hearth","era","legacy","world", "life", "afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
 		return false
@@ -538,7 +547,7 @@ func valid(data: Dictionary) -> bool:
 		return false
 	if not District.valid(data.get("district"),data.week): return false
 	if not Festival.valid(data.get("festival"),data.district,(data.week-1)*7+data.day): return false
-	if data.version != 31 or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 32 or not Harbor.valid(data.get("harbor")) or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if not Afterword.valid(data.get("afterword"), data.mystery.endings):
 		return false

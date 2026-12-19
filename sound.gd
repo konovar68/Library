@@ -117,7 +117,8 @@ func update(story, turn_page := false) -> void:
 	song.volume_db = -13 + effects_gain
 	thread.volume_db = -11 + effects_gain
 	var track = SEASONAL[story.season] if story.world.seasonal else TRACKS[story.track]
-	if custom>=EXTRA.size():
+	if custom>=18: track=load("res://assets/song%d_110.ogg" % (custom-18))
+	elif custom>=EXTRA.size():
 		track=load("res://assets/"+["quay","nocturne","lanterns","king100","sky100","deep100","oak100","spell100","rail100"][custom-EXTRA.size()]+".ogg")
 	elif custom>=0: track=EXTRA[custom]
 	if music.stream != track:

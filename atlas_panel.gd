@@ -113,6 +113,9 @@ func title(ui,cx:float,h:float) -> void:
 		for side in [-1, 1]:
 			ui.star(Vector2(cx + side * 133, 150), 11)
 		ui.caption(ui.page,Rect2(cx-296,172,592,109),d.library if d.library else "Между полок",48 if d.library.length()<15 else 34,ui.PAPER,true)
+	if not ui.profiles.protected_file:
+		button(ui,Rect2(cx-295,h-597,384,69),"Карта библиотеки",ui.haven.show.bind(ui.haven.PORT),EMERALD,25)
+		ui.haven.greeting(ui,cx,h,welcome)
 	button(ui,Rect2(cx+105,h-597,190,69),"Русский" if ui.story.festival.f.language else "English",ui.switch_language,PLUM,23)
 	var y:=h-406
 	button(ui,Rect2(cx-177,y-106,354,87),"Живой зал",go.bind(Page.LIVE),PLUM,28)
@@ -399,6 +402,8 @@ func rest(ui,frame:Rect2) -> void:
 		draw_tale(ui,d,frame.size)
 		return
 	var y:=frame.size.y-242
+	if not ui.profiles.protected_file:
+		button(ui,Rect2(ui.size.x/2-268,y-281,536,76),"Абсолютное спокойствие",ui.haven.show.bind(ui.haven.QUIET),PLUM,26)
 	pair(ui,y-109,0,"Сказки Рыжика",select.bind(Fireside.first_unfinished(d)),true)
 	var sound_label:String="Звук · "+Fireside.SOUNDS[d.rest_sound] if ui.story.effects else "Звуки отключены"
 	var action:=change.bind(d,"rest_sound",Fireside.SOUNDS.size()) if ui.story.effects else set.bind("note","Включите звуки в настройках.")

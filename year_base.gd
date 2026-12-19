@@ -236,6 +236,7 @@ func decorate() -> void:
 
 func toggle(key:String) -> void:
 	a[key]^=1
+	if key=="free": s.harbor.f.free=a.free
 
 func collection() -> void:
 	index=maxi(index,0)

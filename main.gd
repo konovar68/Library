@@ -6,6 +6,8 @@ var detail_material := ShaderMaterial.new()
 var profiles := preload("res://profiles.gd").new()
 const Wander=preload("res://stage60.gd")
 const Breeze=preload("res://breeze.gd")
+var haven:=preload("res://haven.gd").new()
+var calm:=preload("res://calm.gd").new()
 var year:=preload("res://year_view.gd").new()
 var english:=preload("res://english.gd").new()
 var district:=preload("res://district_view.gd").new()
@@ -81,6 +83,7 @@ func _ready() -> void:
 	arrival.one_shot = true
 	arrival.timeout.connect(func():
 		if not settings and atlas.mode==atlas.Page.CLOSED: render())
+	add_child(calm)
 	add_child(sound)
 	sound.update(story)
 	resized.connect(render)
@@ -160,7 +163,7 @@ func touch(parent: Control, rect: Rect2, title: String, action: Callable) -> voi
 		var reading: bool = before.garden.pages != story.garden.pages or before.readings != story.readings or before.world.tales != story.world.tales or before.world.mail != story.world.mail
 		sound.update(story, reading or decorated or before.letters != story.letters or page_turned or before.effects != story.effects)
 		var after := story.snapshot()
-		if before != after and atlas.mode!=atlas.Page.TITLE:
+		if before != after and (atlas.mode!=atlas.Page.TITLE or haven.opened):
 			persist()
 		render()
 		if before != after and atlas.mode==atlas.Page.CLOSED:
@@ -287,9 +290,9 @@ func render() -> void:
 	box(page, Rect2(0, 0, w, h), Color("#703b27"))
 	Engine.max_fps = 30 if story.world.battery else 60
 	var resting := atlas.mode==atlas.Page.REST
-	sound.ambience(story,resting)
-	var screen := str([year.opened,year.screen,district.opened,district.screen,hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
-	if not year.exporting and not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
+	sound.ambience(story,resting and not haven.opened)
+	var screen := str([haven.opened,haven.screen,year.opened,year.screen,district.opened,district.screen,hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
+	if not haven.exporting and not year.exporting and not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
 		var tween := page.create_tween().set_parallel()
 		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
 		if last_book!=story.selected or atlas.mode==atlas.Page.BOOKS:
@@ -298,7 +301,12 @@ func render() -> void:
 		sound.plank.play()
 	last_book=story.selected
 	last_screen=screen
-	sound.special(story,heritage,year.music() if year.opened else district.music())
+	sound.special(story,heritage,haven.music() if haven.opened else (year.music() if year.opened else district.music()))
+	calm.sync(self,haven.opened and haven.screen in [haven.QUIET,haven.DOZE])
+	if haven.opened:
+		sound.listen(-1)
+		haven.draw(self)
+		return
 	if year.opened:
 		sound.listen(-1)
 		year.draw(self)
@@ -1008,8 +1016,10 @@ func deselect() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if browser and atlas.mode == atlas.Page.TITLE: return
-		if year.opened:
+		if browser and atlas.mode == atlas.Page.TITLE and not haven.opened: return
+		if haven.opened:
+			haven.back()
+		elif year.opened:
 			year.back()
 		elif district.opened:
 			district.back()
@@ -1253,6 +1263,9 @@ func draw_window_guest(cx: float, top: float, bottom: float, shelf: float, card_
 		action_button(cx - 288, bottom, 576, "К окну", weather.back)
 
 func _input(event:InputEvent) -> void:
+	if haven.opened:
+		haven.input(event)
+		return
 	if year.opened or hearth.opened or district.opened: return
 	var reading:=heritage.opened and heritage.screen==heritage.LIFE
 	var catalogue:=not heritage.opened and atlas.mode==atlas.Page.BOOKS
