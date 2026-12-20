@@ -1,4 +1,4 @@
-const revision = "34161760ac4243628586";
+const revision = "317b8928f31c6d6384a6";
 const assets = ["index.html", "index.js", "index.pck", "index.wasm", "index.audio.worklet.js", "index.audio.position.worklet.js", "library.css", "library.js", "hall.jpg", "manifest.webmanifest", "phone.css", "phone.js", "welcome.webp", "icon-180.png", "icon-192.png", "icon-512.png"];
 const engineHash = "fc74679e3b97f76878947fcd4fbe1268cbfa6188182a2e33bbc3f5dc9bfa57d0";
 // The builder prefixes this file with the content revision and the asset list.
