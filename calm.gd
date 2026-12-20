@@ -50,8 +50,10 @@ func sync(ui,on:bool,preset:Dictionary={}) -> void:
 			players[i].stop()
 			continue
 		var path:String=FILES[i] if i else ("song%d_120.ogg" % settings.song if preset else "song%d_110.ogg" % settings.song)
+		if settings.has("files"): path=settings.files[i]
 		if not players[i].stream or not players[i].stream.resource_path.ends_with("/"+path):
 			players[i].stream=load("res://assets/"+path)
+			players[i].volume_db=-48.0
 	_process(0)
 
 func _process(_delta:float) -> void:
@@ -68,5 +70,6 @@ func _process(_delta:float) -> void:
 		if expired or not settings.volumes[i]:
 			if p.playing: p.stop()
 			continue
-		p.volume_db=-12+linear_to_db(maxf(0.0001,settings.volumes[i]*gain/5.0))
+		var target:float=-12+linear_to_db(maxf(0.0001,settings.volumes[i]*gain/5.0))
+		p.volume_db=move_toward(p.volume_db,target,65*_delta) if settings.has("files") else target
 		if not p.playing and now>=until.get(i,0): p.play()

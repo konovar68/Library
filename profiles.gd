@@ -30,6 +30,14 @@ func load_slot(ui,i:int) -> void:
 	if FileAccess.file_exists(name) and not fresh.restore(name):
 		recovered = fresh.restore(name+".auto") or fresh.restore(name+".copy")
 		if not recovered:
+			var newest:=0
+			for ext in HISTORY.slice(0,3):
+				var candidate:=Story.new()
+				if candidate.restore(name+ext) and candidate.calendar_day>newest:
+					newest=candidate.calendar_day
+					fresh=candidate
+					recovered=true
+		if not recovered:
 			ui.save_warning = "Файл повреждён. Выберите другой профиль"
 			if ui.save_path == name: protected_file = true
 			return

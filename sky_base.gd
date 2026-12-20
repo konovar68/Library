@@ -105,7 +105,8 @@ func pet_tex(i:int) -> Texture2D:
 	return paw(7) if i==6 else tile110("pets",i,3,3)
 
 func map120() -> void:
-	line(24,64,"Мой вечер",39,true,ui.PAPER)
+	ui.caption(ui.page,Rect2(x-320,21,353,66),"Мой вечер",37,ui.PAPER,true)
+	ui.atlas.button(ui,Rect2(x+34,19,277,71),"Наш дом",push.bind(400),ui.TEAL,24)
 	line(91,52,"Смахните от левого края, чтобы открыть это меню",21,false,ui.HONEY)
 	var width:=minf(880,ui.size.x-50)
 	var dx:=width/2

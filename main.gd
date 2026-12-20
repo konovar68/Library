@@ -6,7 +6,7 @@ var detail_material := ShaderMaterial.new()
 var profiles := preload("res://profiles.gd").new()
 const Wander=preload("res://stage60.gd")
 const Breeze=preload("res://breeze.gd")
-var haven:=preload("res://sky_view.gd").new()
+var haven:=preload("res://hearthbook_view.gd").new()
 var calm:=preload("res://calm.gd").new()
 var year:=preload("res://year_view.gd").new()
 var english:=preload("res://english.gd").new()
@@ -242,7 +242,7 @@ func picture(texture: Texture2D, rect: Rect2) -> TextureRect:
 	var large := rect.size.x >= 580 and rect.size.y >= 300
 	if large or texture is AtlasTexture or texture == preload("res://assets/sonya.png"):
 		image.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	if large and story.world.quality and not story.world.battery:
+	if large and story.world.quality and not story.world.battery and not story.hearthbook.f.slow:
 		image.material = detail_material
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -288,11 +288,11 @@ func render() -> void:
 	var card_h := gap - 76
 
 	box(page, Rect2(0, 0, w, h), Color("#703b27"))
-	Engine.max_fps = 30 if story.world.battery else 60
+	Engine.max_fps = 24 if story.hearthbook.f.slow else (30 if story.world.battery else 60)
 	var resting := atlas.mode==atlas.Page.REST
 	sound.ambience(story,resting and not haven.opened)
 	var screen := str([haven.opened,haven.screen,year.opened,year.screen,district.opened,district.screen,hearth.opened,hearth.screen,hearth.index,hearth.tab,story.hearth.chapter,heritage.opened,heritage.screen,heritage.index,heritage.memo,annals.opened,annals.screen,annals.index,annals.tab,atlas.mode,atlas.index,atlas.read,settings,bulletin.opened,bulletin.section,bulletin.index,walk.opened,apartment.opened,expansion.index,story.selected])
-	if not haven.exporting and not year.exporting and not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery:
+	if not haven.exporting and not year.exporting and not hearth.clean_view and not heritage.exporting and screen!=last_screen and last_screen and story.legacy.options[2] and story.world.quality and not story.world.battery and not story.hearthbook.f.slow:
 		var tween := page.create_tween().set_parallel()
 		tween.tween_property(page,"modulate:a",1.0,0.18).from(0.65)
 		if last_book!=story.selected or atlas.mode==atlas.Page.BOOKS:
@@ -301,8 +301,16 @@ func render() -> void:
 		sound.plank.play()
 	last_book=story.selected
 	last_screen=screen
+	haven.ui=self
+	haven.s=story
+	haven.u=story.hearthbook.f
 	sound.special(story,heritage,haven.music() if haven.opened else (year.music() if year.opened else district.music()))
-	calm.sync(self,haven.opened and haven.screen in [haven.QUIET,haven.DOZE,haven.STAY],haven.mood_mix() if haven.opened and haven.screen==haven.STAY else {})
+	var vinyl_reading:bool=haven.screen==haven.SHELF130 and not haven.trail.is_empty() and haven.trail[-1][0]==haven.LISTEN130
+	var vinyl:bool=haven.opened and (vinyl_reading or haven.screen in [haven.RECORD130,haven.MIX130,haven.LISTEN130])
+	if vinyl and haven.screen==haven.RECORD130:
+		if haven.index<0: haven.index=story.hearthbook.f.record
+	var preset:Dictionary=haven.record_mix() if vinyl else (haven.mood_mix() if haven.opened and haven.screen==haven.STAY else {})
+	calm.sync(self,vinyl or (haven.opened and haven.screen in [haven.QUIET,haven.DOZE,haven.STAY]),preset)
 	if haven.opened:
 		sound.listen(-1)
 		haven.draw(self)

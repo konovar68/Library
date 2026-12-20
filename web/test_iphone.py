@@ -53,7 +53,7 @@ def check(browser, device, url, server):
         scale = rect['width'] / 720
         page.touchscreen.tap(rect['x'] + x * scale, rect['y'] + rect['height'] - from_bottom * scale)
 
-    tap(360, 465)
+    tap(207, 465)
     page.wait_for_function('document.querySelector("#topic").textContent === "Живой зал"')
     tap(360, 899)
     page.wait_for_function('document.querySelector("#topic").textContent === "Почта у окна"')

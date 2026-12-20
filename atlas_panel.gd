@@ -120,7 +120,9 @@ func title(ui,cx:float,h:float) -> void:
 		button(ui,Rect2(cx+81,h-697,214,85),"Мой вечер",ui.haven.show.bind(ui.haven.EVENING),PLUM,24)
 	button(ui,Rect2(cx+105,h-597,190,69),"Русский" if ui.story.festival.f.language else "English",ui.switch_language,PLUM,23)
 	var y:=h-406
-	button(ui,Rect2(cx-177,y-106,354,87),"Живой зал",go.bind(Page.LIVE),PLUM,28)
+	button(ui,Rect2(cx-295,y-106,288,87),"Живой зал",go.bind(Page.LIVE),PLUM,25)
+	if not ui.profiles.protected_file:
+		button(ui,Rect2(cx+7,y-106,288,87),"Наш дом",ui.haven.show.bind(ui.haven.HOME130),EMERALD,26)
 	ui.box(ui.page,Rect2(cx-320,y,640,327),COCOA,36,GOLD,10)
 	ui.caption(ui.page,Rect2(cx-300,y+9,600,76),ui.save_warning if ui.save_warning else "%s  ·  Неделя %d  ·  День %d" % [ui.Seasons.NAMES[ui.story.season],ui.story.week,ui.story.day],25,ui.PAPER,true)
 	if not ui.profiles.protected_file:

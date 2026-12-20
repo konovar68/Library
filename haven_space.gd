@@ -123,6 +123,11 @@ func tint_node(o,rect:Rect2) -> TextureRect:
 	img.modulate=TINTS[o[1]/25]
 	return img
 
+func backdrop130(_r:Rect2,_paint:PackedInt32Array) -> void: pass
+func make_cat(_r:Rect2,_guest:bool) -> void: pass
+func name130(id:int) -> String: return FURNITURE[id%25]
+func finish_name(id:int) -> String: return LIGHT[id/25] if id/25 else "Натуральная"
+
 func space() -> void:
 	var full:=screen in [STROLL,SCENE]
 	var width:=minf(ui.size.x-26,1050)
@@ -132,6 +137,8 @@ func space() -> void:
 	floor_area=area.grow_individual(-width*(1-ratio)/2,-rh*(1-ratio)/2,-width*(1-ratio)/2,-rh*(1-ratio)/2)
 	ui.box(ui.page,floor_area.grow(5),ui.HONEY,5)
 	ui.picture(room_style(),floor_area)
+	if not s.hearthbook.f.plans[0]: s.hearthbook.save_layout(0,a,s.calendar_day)
+	backdrop130(floor_area,s.hearthbook.f.paint)
 	nodes.clear()
 	for k in a.objects.size():
 		var o=a.objects[k]
@@ -142,12 +149,13 @@ func space() -> void:
 		if k==grab and not full: ui.box(ui.page,r,Color("#ffdd8844"),15,ui.HONEY,3)
 		nodes[k]=tint_node(o,r)
 		if full and not exporting and screen==STROLL:
-			ui.touch(ui.page,r,FURNITURE[o[1]%25],interact.bind(o[1]%25))
+			ui.touch(ui.page,r,name130(o[1]),interact.bind(o[1]%25))
 		if o[1]%25 in [3,7,23] and motion:
 			var tween=nodes[k].create_tween().set_loops()
 			tween.tween_property(nodes[k],"self_modulate",Color(1.22,1.11,1.02),1.2)
 			tween.tween_property(nodes[k],"self_modulate",Color.WHITE,1.1)
 	if full:
+		if screen==STROLL: make_cat(Rect2(x-326,h*0.15,652,h*0.49),false)
 		if a.seat:
 			inset(guest_tex(a.seat-1),x+width*0.23,h*0.36,171)
 			if screen==STROLL:
@@ -258,18 +266,22 @@ func catalog110() -> void:
 		var r:=Rect2(x-w/2+span*(i%5),100+span*(i/5),span-6,span-6)
 		ui.box(ui.page,r,Color("#7d5743") if index==i else Color("#412937"),15,ui.HONEY if index==i else ui.VIOLET,3)
 		tint_node([0,i+id/25*25],r.grow(-6))
-		ui.touch(ui.page,r,FURNITURE[i],set.bind("index",i))
+		ui.touch(ui.page,r,name130(i+id/25*25),set.bind("index",i))
 	var y:=h-478
 	var preview:=minf(284,y-114-w)
 	if preview>52: tint_node([0,id],Rect2(x-preview/2,104+w,preview,preview))
-	line(y,72,note if note else FURNITURE[index]+"  ·  "+STYLES[index/5],28,true,ui.PAPER)
-	button(y+90,"Отделка  ·  "+LIGHT[id/25] if id/25 else "Отделка  ·  Натуральная",finish_tint,ui.VIOLET)
+	line(y,72,note if note else name130(id)+"  ·  "+(STYLES[index/5] if id<100 else finish_name(id)),28,true,ui.PAPER)
+	button(y+90,finish_name(id)+" ›",finish_tint,ui.VIOLET,0,21)
+	button(y+90,"Новая мебель" if id<100 else "Классика",toggle_items,ui.TEAL,1,21)
 	if id in range(75,85) and not a.free and not a.dust_spent&(1<<index):
 		button(y+197,"Открыть в лунной лавке",push.bind(BUY,index))
 	else: button(y+197,"Поставить в зал",put_item.bind(id))
 
+func toggle_items() -> void:
+	a.chosen=(a.chosen+100)%200
+
 func finish_tint() -> void:
-	a.chosen=(a.chosen+25)%100
+	a.chosen=(a.chosen+25)%100+(100 if a.chosen>=100 else 0)
 
 func put_item(id:int) -> void:
 	var n:int=s.harbor.put(id,randi_range(350,650),randi_range(380,620))

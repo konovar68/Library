@@ -154,7 +154,7 @@ func run() -> void:
 	var copy=Transfer.decode(code)
 	check(copy and copy.snapshot()==s.snapshot(),"restore 1.10.0")
 	var invalid:=v.snapshot()
-	invalid.objects.append(PackedInt32Array([0,105,1,1,0]))
+	invalid.objects.append(PackedInt32Array([0,200,1,1,0]))
 	check(not Story.Harbor.valid(invalid),"invalid decor")
 	check(Cloud.valid_url("https://example.org/copy.sav") and not Cloud.valid_url("http://example.org/copy.sav"),"https only")
 	y.show(y.STORAGE)

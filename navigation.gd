@@ -155,7 +155,7 @@ func directory(ui) -> Array:
 		all.append([ui.district.TITLES[i],"Город читателей",6,ui.district.open.bind(i)])
 	for route in ui.year.ROUTES:
 		all.append([route[0],route[1],11,ui.year.show.bind(route[2])])
-	for route in ui.haven.ROUTES110+ui.haven.ROUTES120:
+	for route in ui.haven.ROUTES110+ui.haven.ROUTES120+ui.haven.ROUTES130:
 		all.append([route[0],route[1],11,ui.haven.show.bind(route[2])])
 	for i in all.size():
 		if all[i].size()==4: all[i].append("")
@@ -348,7 +348,7 @@ func results(ui) -> void:
 	for item in directory(ui):
 		if term == normalized(ui.localize(item[0])) or term==normalized(item[0]): exact.append(item)
 		elif term.is_empty() or term in normalized(item[0]) or term in normalized(ui.localize(item[0])): matches.append(item)
-		elif term in normalized(item[1]+" "+item[4] if item.size()>4 else item[1]): rest.append(item)
+		elif term in normalized(item[1]+" "+item[4]+" "+ui.localize(item[1])): rest.append(item)
 	matches = exact + matches + rest
 	if matches.is_empty():
 		ui.caption(ui.page,Rect2(cx-286,281,572,169),"Ничего не нашли.\nПопробуйте «сад» или «книги».",29,CREAM,true)

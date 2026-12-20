@@ -116,6 +116,7 @@ func set_mood() -> void:
 
 func give(k:int) -> void:
 	s.harbor.visit(a.guest,k)
+	s.hearthbook.remember(a.guest,clampi(k-1,0,1),s.calendar_day)
 	result=k
 
 func invite_next() -> void:

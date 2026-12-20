@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Hearthbook=preload("res://hearthbook.gd")
+var hearthbook:=Hearthbook.new()
 const Skyline=preload("res://skyline.gd")
 var skyline:=Skyline.new()
 const Harbor=preload("res://harbor.gd")
@@ -242,6 +244,8 @@ func give() -> void:
 	line = Line.FEEDBACK
 	world.lend(reader,reader.options[last_try] == reader.answer)
 	if reader.options[last_try] == reader.answer:
+		hearthbook.remember(reader.portrait,last_try%2,calendar_day)
+		hearthbook.begin_day(calendar_day)
 		legacy.issue(self)
 		hearth.issue(self,reader.portrait,world.loans[reader.portrait])
 		era.lend(Era.SIZE+world.loans[reader.portrait],reader.portrait,self)
@@ -320,7 +324,7 @@ func toggle_hall() -> void:
 		stage = Stage.MORNING
 
 func snapshot() -> Dictionary:
-	return {"version": 33, "skyline":skyline.snapshot(), "harbor":harbor.snapshot(), "festival":festival.snapshot(), "district":district.snapshot(), "lesson":lesson, "simple_menu":simple_menu, "idle_tips":idle_tips, "pet_day":pet_day,
+	return {"version": 34, "hearthbook":hearthbook.snapshot(), "skyline":skyline.snapshot(), "harbor":harbor.snapshot(), "festival":festival.snapshot(), "district":district.snapshot(), "lesson":lesson, "simple_menu":simple_menu, "idle_tips":idle_tips, "pet_day":pet_day,
 		"hearth":hearth.snapshot(), "era":era.snapshot(), "legacy": legacy.snapshot(), "world": world.snapshot(), "life": life.snapshot(), "afterword": afterword.snapshot(), "music_level": music_level, "effects_level": effects_level, "mystery": mystery.snapshot(), "home": home.snapshot(), "city": city.progress.duplicate(), "staff": staff.snapshot(), "statuette": statuette, "restoration": restoration.snapshot(), "garden": garden.snapshot(), "recipes": recipes, "readings": readings, "seasons": seasons.snapshot(), "letters": letters, "debut": debut, "rooms": rooms.snapshot(), "framed": framed, "weather": weather.snapshot(), "week": week, "album": album, "track": track,
 		"bookmarks": bookmarks, "hiding_place": hiding_place,
 		"order": order, "day": day, "choices": choices,
@@ -469,8 +473,14 @@ func restore(path: String) -> bool:
 	if data.get("version")==32:
 		data.version=33
 		data.merge({"skyline":Skyline.new().snapshot()})
+	if data.get("version")==33:
+		data.version=34
+		if data.get("harbor") is Dictionary and data.harbor.get("seen") is PackedInt32Array and data.harbor.seen.size()==100:
+			data.harbor.seen.resize(200)
+		data.merge({"hearthbook":Hearthbook.new().snapshot()})
 	if not valid(data):
 		return false
+	hearthbook.f=data.hearthbook
 	skyline.f=data.skyline
 	harbor.f=data.harbor
 	festival.data = data.festival
@@ -527,7 +537,7 @@ func valid(data: Dictionary) -> bool:
 	if not data.get("order") is PackedInt32Array:
 		return false
 	for field in snapshot():
-		if field not in ["skyline","harbor","festival","district","hearth","era","legacy","world", "life", "afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
+		if field not in ["hearthbook","skyline","harbor","festival","district","hearth","era","legacy","world", "life", "afterword", "mystery", "home", "city", "staff", "order", "weather", "rooms", "seasons", "garden", "restoration"] and not data.get(field) is int:
 			return false
 	if data.week < 1 or data.track not in [0, 1, 2] or data.album < 0 or data.album > FULL_ALBUM:
 		return false
@@ -553,7 +563,7 @@ func valid(data: Dictionary) -> bool:
 		return false
 	if not District.valid(data.get("district"),data.week): return false
 	if not Festival.valid(data.get("festival"),data.district,(data.week-1)*7+data.day): return false
-	if data.version != 33 or not Skyline.valid(data.get("skyline")) or not Harbor.valid(data.get("harbor")) or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
+	if data.version != 34 or not Hearthbook.valid(data.get("hearthbook")) or not Skyline.valid(data.get("skyline")) or not Harbor.valid(data.get("harbor")) or not Mystery.valid(data.get("mystery")) or not City.valid(data.get("city")) or data.visitor < 0 or data.visitor >= Catalog.READERS.size():
 		return false
 	if not Afterword.valid(data.get("afterword"), data.mystery.endings):
 		return false

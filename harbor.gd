@@ -1,7 +1,7 @@
 extends RefCounted
 
 const LIMITS={
- "dust":999999,"free":1,"chosen":99,
+ "dust":999999,"free":1,"chosen":199,
  "chapter":60,"ending":9,"ends":511,"route":65535,"note":9,"letters":1023,"book":49,
  "night":1,"song":11,"dim":3,"effect":4,"group":3,"guest":34,"last":35,
  "day_count":999999,"night_count":999999,"seat":35,"location":9,
@@ -11,7 +11,7 @@ const LISTS={
  "visits":[35,99],"choices":[35,3],"moods":[35,3],"pet":[6,20],
  "homes":[6,3],"fed":[6,1],"garden":[6,3],"water":[6,9999999],
  "town":[10,2],"jobs":[10,2],"heirs":[10,3],"read":[50,3],
- "marks":[50,2],"picks":[50,2],"volumes":[9,5],"seen":[100,1],
+ "marks":[50,2],"picks":[50,2],"volumes":[9,5],"seen":[200,1],
  "scale":[3,2],"looks":[3,4],"plans":[3,24],"portraits":[10,1],
  "favors":[6,1],"faces":[3,4]
 }
@@ -45,7 +45,7 @@ static func valid(p) -> bool:
 	for o in p.objects:
 		if not o is PackedInt32Array or o.size()!=5: return false
 		for j in 5:
-			if o[j]<0 or o[j]>[2,99,1000,1000,3][j]: return false
+			if o[j]<0 or o[j]>[2,199,1000,1000,3][j]: return false
 		counts[o[0]]+=1
 		if counts[o[0]]>24: return false
 	if p.ending and (p.chapter!=60 or not p.ends&(1<<(p.ending-1))): return false
@@ -80,7 +80,7 @@ func put(id:int,rx:int,ry:int) -> int:
 	var n:=0
 	for o in f.objects:
 		if o[0]==f.room: n+=1
-	if n>=24 or id not in range(100): return -1
+	if n>=24 or id not in range(200): return -1
 	f.objects.append(PackedInt32Array([f.room,id,clampi(rx,0,1000),clampi(ry,0,1000),0]))
 	f.seen[id]=1
 	return f.objects.size()-1
